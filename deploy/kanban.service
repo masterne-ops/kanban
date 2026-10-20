@@ -1,0 +1,21 @@
+[Unit]
+Description=Personal Kanban
+After=network.target
+
+[Service]
+User=kanban
+Group=kanban
+WorkingDirectory=/opt/kanban
+Environment=KANBAN_COOKIE_PATH=/kanban/
+ExecStart=/usr/bin/python3 /opt/kanban/scripts/kanban_server.py --host 127.0.0.1 --port 28767 --db /var/lib/kanban/kanban.db --no-browser
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/kanban
+
+[Install]
+WantedBy=multi-user.target

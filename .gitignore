@@ -1,0 +1,13 @@
+db/
+__pycache__/
+*.pyc
+.env
+.DS_Store
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+backups/
+config.ini
+.env.*
+docs/*.png

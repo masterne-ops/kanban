@@ -1,0 +1,1800 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>工作看板</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; background: #f2f4f7; color: #1f2329; padding: 20px; }
+  :focus-visible { outline: 3px solid #84adff; outline-offset: 3px; }
+  ::selection { background: #d1e0ff; color: #1f2329; }
+  summary { cursor: pointer; }
+  body.modal-open { overflow: hidden; }
+  header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
+  h1 { font-size: 20px; }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+  .tab { position: relative; padding: 6px 16px; border-radius: 6px; border: 1px solid #d0d5dd; background: #fff; cursor: pointer; font-size: 14px; }
+  .tab.active { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+  .tab .x { display: none; margin-left: 6px; color: #667085; }
+  .tab:hover .x, .tab:focus-within .x { display: inline; }
+  .tab.active .x { color: #fff; }
+  .tab .x:hover { color: #d92d20; }
+  .tab.add-board { border-style: dashed; color: #1f6feb; }
+  .toolbar { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  button.btn { padding: 6px 14px; border-radius: 6px; border: 1px solid #d0d5dd; background: #fff; cursor: pointer; font-size: 13px; }
+  button.btn.primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+  button.btn:hover { opacity: .88; }
+  select { padding: 6px 8px; border-radius: 6px; border: 1px solid #d0d5dd; font-size: 13px; background: #fff; }
+  .types { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 12px; }
+  .types .lbl { font-size: 13px; color: #475467; margin-right: 4px; }
+  .tchip { font-size: 12px; border-radius: 12px; padding: 3px 10px; background: #fff; border: 1px solid #d0d5dd; color: #344054; cursor: pointer; }
+  .tchip:hover { border-color: #1f6feb; color: #1f6feb; }
+  .tchip.active:hover { color: #fff; }
+  .tchip b { font-weight: 600; color: #1f6feb; }
+  .tchip.active { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+  .tchip.active b { color: #fff; }
+  .tchip .x { display: none; margin-left: 4px; color: #667085; }
+  .tchip:hover .x, .tchip:focus-within .x { display: inline; }
+  .tchip .x:hover { color: #d92d20; }
+  .tchip.add { border-style: dashed; color: #1f6feb; }
+  .board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; align-items: start; }
+  .col { background: #e9edf2; border-radius: 10px; padding: 10px; min-height: 200px; }
+  .col.dragover { outline: 2px dashed #1f6feb; outline-offset: -2px; }
+  .col h2 { font-size: 14px; margin: 2px 4px 10px; display: flex; justify-content: space-between; align-items: center; }
+  .col h2 .count { background: #fff; border-radius: 10px; padding: 0 8px; font-size: 12px; line-height: 20px; color: #475467; }
+  .card { background: #fff; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; box-shadow: 0 1px 2px rgba(0,0,0,.08); cursor: grab; }
+  .card.bc-0 { border-left: 3px solid #84adff; }
+  .card.bc-1 { border-left: 3px solid #75e0a7; }
+  .card.bc-2 { border-left: 3px solid #fda29b; }
+  .card.bc-3 { border-left: 3px solid #fdb022; }
+  .card.bc-4 { border-left: 3px solid #b692f6; }
+  .card.bc-5 { border-left: 3px solid #67e3f9; }
+  .card.bc-none { border-left: 3px solid #d0d5dd; }
+  .card .title { font-size: 14px; font-weight: 600; margin-bottom: 6px; word-break: break-word; }
+  .card .desc { font-size: 12px; color: #667085; margin-bottom: 8px; word-break: break-word; }
+  .card .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .chip { font-size: 11px; border-radius: 10px; padding: 1px 8px; background: #f2f4f7; color: #475467; }
+  .chip.type { background: #eaf1ff; color: #1f4fd8; }
+  .chip.chain { background: #eef4ff; color: #175cd3; }
+  .chip.no { background: #fff; color: #175cd3; border: 1px solid #b2ddff; font-weight: 600; }
+  .chip.high { background: #fee4e2; color: #b42318; }
+  .chip.mid { background: #fef0c7; color: #b54708; }
+  .chip.low { background: #e6f4ea; color: #067647; }
+  .chip.due.overdue { background: #fee4e2; color: #b42318; font-weight: 600; }
+  .chip.due.soon { background: #fef0c7; color: #b54708; }
+  .card .ops { margin-top: 8px; display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
+  .card .ops a { font-size: 12px; color: #1f6feb; cursor: pointer; text-decoration: none; }
+  .card .ops a.del { color: #d92d20; }
+  .card .ops select.st { width: auto; padding: 2px 6px; font-size: 12px; cursor: pointer; }
+  .empty { font-size: 12px; color: #667085; text-align: center; padding: 20px 0; }
+  .hint { font-size: 12px; color: #667085; margin-top: 10px; }
+  .sync { font-size: 12px; color: #667085; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .sync .dot { width: 7px; height: 7px; border-radius: 50%; background: #12b76a; }
+  .sync.busy .dot { background: #f79009; }
+  .sync.err { color: #b42318; } .sync.err .dot { background: #f04438; }
+  .banner { display: none; background: #fef0c7; border: 1px solid #fec84b; color: #93370d; border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; font-size: 13px; line-height: 1.8; }
+  .banner.show { display: block; }
+  .banner code { background: rgba(0,0,0,.07); padding: 1px 6px; border-radius: 4px; font-family: Consolas, monospace; }
+  .mask { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: none; align-items: center; justify-content: center; z-index: 10; }
+  .mask.show { display: flex; }
+  .modal { background: #fff; border-radius: 10px; padding: 20px; width: 480px; max-width: 94vw; max-height: 90vh; overflow: auto; }
+  .modal h3 { font-size: 16px; margin-bottom: 14px; }
+  .modal label { display: block; font-size: 13px; margin: 10px 0 4px; color: #475467; }
+  .modal input, .modal textarea, .modal select { width: 100%; padding: 7px 9px; border: 1px solid #d0d5dd; border-radius: 6px; font-size: 13px; font-family: inherit; }
+  .modal textarea { resize: vertical; min-height: 60px; }
+  .modal .row { display: flex; gap: 10px; } .modal .row > div { flex: 1; }
+  .modal .foot { margin-top: 16px; display: flex; justify-content: flex-end; gap: 8px; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #1f2329; color: #fff; padding: 8px 14px; border-radius: 8px; display: none; align-items: center; gap: 12px; font-size: 13px; z-index: 20; white-space: nowrap; }
+  .toast.show { display: flex; }
+  .toast button { color: #fff; border-color: #667085; background: transparent; }
+  .chain-modal { width: 1080px; max-width: 97vw; max-height: 92vh; padding: 0; display: flex; flex-direction: column; }
+  .chain-head { display: flex; align-items: flex-start; gap: 12px; padding: 16px 20px 12px; border-bottom: 1px solid #eef0f3; }
+  .chain-head h3 { margin-bottom: 0; }
+  .chain-sub { margin-top: 4px; font-size: 12px; color: #667085; word-break: break-word; }
+  .chain-actions { margin-left: auto; display: flex; gap: 8px; flex-shrink: 0; }
+  .chain-body { padding: 14px 20px 6px; overflow: auto; }
+  .chain-hint { padding: 0 20px 16px; }
+  .branch { border: 1px solid #e1e8f2; border-radius: 10px; background: #f4f8fd; padding: 10px 12px; margin-bottom: 14px; }
+  .branch-head { display: flex; gap: 8px; align-items: center; }
+  .chain-modal .branch-head input { flex: 1 1 auto; width: auto; min-width: 0; font-weight: 600; }
+  .chain-modal .branch-head select { flex: 0 0 auto; width: 96px; }
+  .node { border: 1px solid #dbe9ff; border-left: 3px solid #8ab9ff; border-radius: 6px; background: #edf5ff; padding: 8px 10px; margin-top: 10px; }
+  .node-head { display: flex; gap: 8px; align-items: center; }
+  .chain-modal .node-head input { flex: 1 1 auto; width: auto; min-width: 0; font-weight: 500; }
+  .ctasks { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+  .ctask { border: 1px solid #dfe6f0; border-radius: 8px; background: #fff; padding: 8px; box-shadow: 0 1px 2px rgba(16, 24, 40, .04); }
+  .ctask-top { display: grid; grid-template-columns: minmax(180px, 1.6fr) 130px 120px 100px 28px; gap: 6px; align-items: center; }
+  .ctask-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+  .chain-modal input, .chain-modal select, .chain-modal textarea { padding: 5px 7px; border: 1px solid #d0d5dd; border-radius: 6px; font-size: 12px; font-family: inherit; background: #fff; }
+  .chain-modal input, .chain-modal select, .chain-modal textarea { width: 100%; }
+  .chain-modal textarea { resize: vertical; min-height: 42px; }
+  .link-del { border: 0; background: none; color: #d92d20; font-size: 12px; cursor: pointer; padding: 2px 4px; }
+  .link-del.big { font-size: 16px; line-height: 1; width: 28px; padding: 0; }
+  .branch-foot { margin-top: 8px; }
+  .chain-empty { padding: 26px 0; text-align: center; color: #667085; font-size: 13px; }
+  .node .empty { padding: 8px 0; }
+  .chain-view { display: flex; border: 1px solid #d0d5dd; border-radius: 6px; overflow: hidden; }
+  .chain-view button { border: 0; background: #fff; padding: 6px 12px; font-size: 13px; color: #475467; cursor: pointer; }
+  .chain-view button.active { background: #1f6feb; color: #fff; }
+  .chain-graph { padding: 8px 4px 16px; overflow-x: auto; }
+  .g-row { display: flex; align-items: center; }
+  .g-children { position: relative; display: flex; flex-direction: column; gap: 10px; padding-left: 26px; }
+  .g-children::before { content: ''; position: absolute; left: 10px; top: 0; bottom: 0; border-left: 2px solid #cfd8e6; }
+  .g-children > * { position: relative; }
+  .g-children > *::before { content: ''; position: absolute; left: -16px; top: 50%; width: 16px; border-top: 2px solid #cfd8e6; }
+  .g-parent { position: relative; flex: 0 0 auto; }
+  .g-parent::after { content: ''; position: absolute; right: -10px; top: 50%; width: 10px; border-top: 2px solid #cfd8e6; }
+  .g-box { border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.5; word-break: break-word; }
+  .g-root { width: 210px; background: #1f6feb; color: #fff; }
+  .g-branch { width: 210px; background: #eef5ff; border: 1px solid #cfe0ff; border-left: 3px solid #8ab9ff; }
+  .g-branch.st-doing { border-left-color: #f79009; }
+  .g-branch.st-done { border-left-color: #12b76a; }
+  .g-branch.st-drop { border-left-color: #667085; }
+  .g-node { width: 200px; background: #f7faff; border: 1px solid #dbe9ff; }
+  .g-task { width: 240px; background: #fff; border: 1px solid #dfe6f0; box-shadow: 0 1px 2px rgba(16, 24, 40, .03); }
+  .g-title { font-weight: 600; }
+  .g-meta { margin-top: 3px; font-size: 11px; color: #667085; }
+  .g-root .g-meta { color: rgba(255, 255, 255, .85); }
+  .g-status { display: inline-block; margin-top: 4px; font-size: 11px; padding: 0 6px; border-radius: 10px; background: #f2f4f7; color: #475467; }
+  .g-branch.st-doing .g-status { background: #fef0c7; color: #b54708; }
+  .g-branch.st-done .g-status { background: #e6f4ea; color: #067647; }
+  .g-branch.st-drop .g-status { background: #f2f4f7; color: #667085; }
+  .g-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #98a2b3; margin-right: 5px; vertical-align: 1px; }
+  .g-dot.doing { background: #f79009; }
+  .g-dot.done { background: #12b76a; }
+  .g-empty { width: 180px; padding: 6px 10px; border: 1px dashed #cfd8e6; border-radius: 8px; color: #667085; font-size: 11px; background: #fafbfc; }
+  .g-graph-empty { padding: 26px 0; text-align: center; color: #667085; font-size: 13px; }
+  .g-clickable { cursor: pointer; }
+  .g-clickable:hover { box-shadow: 0 0 0 2px #b2ddff; }
+  .g-clickable:focus-visible { outline: 2px solid #1f6feb; outline-offset: 2px; }
+  @keyframes chainFlash {
+    0% { box-shadow: 0 0 0 3px rgba(31, 111, 235, .38); }
+    100% { box-shadow: 0 0 0 3px rgba(31, 111, 235, 0); }
+  }
+  .branch.flash, .node.flash, .ctask.flash { animation: chainFlash 1.2s ease-out; }
+  @media (max-width: 800px) {
+    body { padding: 12px; }
+    .board { grid-template-columns: 1fr; }
+    .toolbar { margin-left: 0; width: 100%; }
+    .toast { white-space: normal; max-width: 94vw; }
+    .chain-head { flex-wrap: wrap; }
+    .chain-actions { margin-left: 0; }
+    .ctask-top { grid-template-columns: 1fr 1fr; }
+    .ctask-top input[data-field="title"] { grid-column: 1 / -1; }
+    .ctask-bottom { grid-template-columns: 1fr; }
+  }
+
+  /* Project navigation grows vertically without taking space from the board. */
+  body { padding: 0; }
+  .app-shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100dvh; }
+  .project-sidebar { position: sticky; top: 0; height: 100dvh; background: #fff; border-right: 1px solid #dce1e8; display: flex; flex-direction: column; padding: 24px 16px 16px; gap: 20px; min-width: 0; }
+  .sidebar-brand { display: flex; align-items: center; justify-content: space-between; padding: 0 8px; font-size: 20px; }
+  .project-search { display: grid; grid-template-columns: 1fr auto; gap: 8px; color: #475467; font-size: 12px; }
+  .project-search input { grid-column: 1 / -1; width: 100%; padding: 10px 12px; border: 1px solid #d0d5dd; border-radius: 6px; font: inherit; font-size: 14px; background: #f8fafc; }
+  .project-search input::placeholder { color: #667085; }
+  .tabs { display: flex; flex-direction: column; flex-wrap: nowrap; gap: 4px; overflow-y: auto; min-height: 0; flex: 1; scrollbar-width: thin; scrollbar-color: #c4cbd5 transparent; }
+  .project-row { display: flex; align-items: center; gap: 4px; border-radius: 6px; }
+  .project-row.active { background: #eaf1ff; }
+  .project-row:hover { background: #f2f4f7; }
+  .project-row.active:hover { background: #eaf1ff; }
+  .tabs .tab { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: 44px; border: 0; background: transparent; padding: 10px 12px; text-align: left; color: #344054; font: inherit; font-size: 14px; }
+  .tabs .tab.active { color: #175cd3; font-weight: 600; }
+  .project-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+  .project-count { font-size: 12px; font-variant-numeric: tabular-nums; color: #667085; }
+  .project-delete { width: 32px; min-height: 36px; border: 0; background: transparent; border-radius: 4px; color: #667085; font-size: 18px; cursor: pointer; opacity: 0; }
+  .project-row:hover .project-delete, .project-row:focus-within .project-delete { opacity: 1; }
+  .project-delete:hover { color: #b42318; background: #fee4e2; }
+  .project-empty { font-size: 13px; color: #667085; padding: 16px 12px; }
+  .sidebar-footer { border-top: 1px solid #eaecf0; padding-top: 16px; }
+  .sidebar-footer .btn { width: 100%; min-height: 42px; text-align: left; color: #175cd3; }
+  .workspace { min-width: 0; padding: 28px; }
+  .workspace header { align-items: flex-start; gap: 16px; margin-bottom: 24px; }
+  .project-heading { display: flex; gap: 12px; align-items: center; min-width: 0; flex: 1 1 180px; }
+  .project-heading h1 { font-size: 24px; overflow-wrap: anywhere; line-height: 1.4; }
+  .toolbar { flex: 0 1 auto; justify-content: flex-end; }
+  .toolbar .sync { flex-basis: 100%; justify-content: flex-end; }
+  .project-toggle, .sidebar-close, .sidebar-backdrop { display: none; }
+  @media (max-width: 1100px) and (min-width: 801px) {
+    .app-shell { grid-template-columns: 216px minmax(0, 1fr); }
+    .workspace { padding: 24px 20px; }
+    .toolbar { margin-left: 0; justify-content: flex-start; width: 100%; }
+    .toolbar .sync { flex-basis: auto; justify-content: flex-start; }
+  }
+  @media (max-width: 800px) {
+    body { padding: 0; }
+    .app-shell { display: block; }
+    .workspace { padding: 20px 16px; }
+    .workspace header { margin-bottom: 20px; }
+    .project-heading { flex-basis: 100%; }
+    .project-heading h1 { font-size: 22px; }
+    .project-toggle, .sidebar-close { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; }
+    .project-toggle { flex-shrink: 0; }
+    .sidebar-close { border: 0; background: transparent; color: #475467; padding: 8px; font: inherit; font-size: 14px; cursor: pointer; }
+    .project-sidebar { position: fixed; inset: 0 auto 0 0; width: min(320px, 88vw); z-index: 22; visibility: hidden; transform: translateX(-100%); }
+    body.projects-open { overflow: hidden; }
+    body.projects-open .project-sidebar { visibility: visible; transform: none; }
+    body.projects-open .sidebar-backdrop { display: block; position: fixed; inset: 0; background: #10182866; z-index: 21; }
+    .project-delete { opacity: 1; min-height: 44px; width: 40px; }
+    .toolbar { justify-content: flex-start; gap: 8px; }
+    .toolbar .sync { justify-content: flex-start; }
+    .toolbar button.btn, .toolbar select { min-height: 38px; }
+  }
+
+  .settings-modal { width: 640px; }
+  .account-create { display: grid; gap: 8px; padding-bottom: 20px; }
+  .account-create label { margin: 0; }
+  .account-create .btn { justify-self: start; margin-top: 4px; min-height: 40px; }
+  .account-entry { padding: 16px 0; border-top: 1px solid #eaecf0; }
+  .account-entry strong { overflow-wrap: anywhere; }
+  .account-actions { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+  .account-actions input { flex: 1 1 160px; min-width: 0; width: auto; }
+  .account-actions .btn { min-height: 40px; }
+  .account-status { color: #667085; font-size: 12px; margin-left: 8px; }
+  #accountFeedback { margin: 12px 0; }
+
+  .settings-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+  .settings-head h2 { font-size: 22px; }
+  .settings-modal h3 { margin: 24px 0 8px; }
+  .settings-note { color: #667085; font-size: 13px; line-height: 1.6; margin-bottom: 12px; }
+  .rename-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #eaecf0; }
+  .rename-row input { min-width: 0; flex: 1; }
+  .rename-row .btn { flex-shrink: 0; min-height: 38px; }
+  .sidebar-footer { display: grid; gap: 8px; }
+</style>
+</head>
+<body>
+
+<div class="app-shell">
+<aside class="project-sidebar" id="projectSidebar" aria-label="项目导航">
+  <div class="sidebar-brand"><strong>工作看板</strong><button type="button" class="sidebar-close" id="closeProjects">关闭</button></div>
+  <label class="project-search" for="projectSearch">项目 <span id="projectTotal"></span><input type="search" id="projectSearch" placeholder="搜索项目…" autocomplete="off"></label>
+  <nav class="tabs" id="tabs" aria-label="选择项目"></nav>
+  <div class="sidebar-footer"><button type="button" class="btn" id="btnSettings">设置</button><button type="button" class="btn" id="btnAddBoard">＋ 新增项目</button></div>
+</aside>
+<div class="sidebar-backdrop" id="projectBackdrop"></div>
+<main class="workspace" id="workspace">
+<div class="banner" id="banner"></div>
+<header>
+  <div class="project-heading"><button type="button" class="btn project-toggle" id="toggleProjects" aria-expanded="false" aria-controls="projectSidebar">项目</button><h1 id="currentProjectTitle">全部任务</h1></div>
+  <div class="toolbar">
+    <span class="sync" id="sync"><span class="dot"></span><span id="syncText">连接中…</span></span>
+    <select id="typeFilter" aria-label="按标签筛选"><option value="">全部标签</option></select>
+    <select id="assigneeFilter" aria-label="按负责人筛选"><option value="">全部负责人</option></select>
+    <button type="button" class="btn primary" id="btnAdd">＋ 新增任务</button>
+    <button type="button" class="btn" id="btnClearExamples" hidden>清除示例</button>
+    <button type="button" class="btn" id="btnUndo" hidden>撤销</button>
+    <button type="button" class="btn" id="btnExport">导出</button>
+    <button type="button" class="btn" id="btnImport">导入</button>
+    <button type="button" class="btn" id="btnLogout">退出登录</button>
+    <input type="file" id="fileImport" accept=".json,application/json" hidden>
+  </div>
+</header>
+
+<div class="types" id="types"></div>
+<div class="board" id="board"></div>
+<details class="hint"><summary>使用说明与数据保存</summary><p>点标签片或顶部下拉筛选（「全部」清除筛选）。点末尾「＋ 标签」可手动新增，鼠标放到标签片上出现 × 可删除（标签下若有任务，任务会保留、只去掉该标签）。「全部」视图下新增时可选择所属项目；删除标签会从所有项目移除。项目导航底部「＋ 新增项目」可新增项目，项目名称旁的 × 可删除；删除项目后任务会变成「未分类」，只在「全部」视图显示。卡片上的「拆解」用来把复杂任务拆成支线 → 节点 → 任务。项目从 #0 开始编号，每个项目的任务从 #0 独立编号；删除后不回收编号。电脑可拖拽卡片换列，手机可用卡片上的状态下拉。弹窗 Esc 关闭、回车保存。数据保存在看板服务器数据库（右上角显示保存状态），多个窗口会自动同步；导入会先下载当前备份。</p></details>
+
+</main>
+</div>
+
+<div class="mask" id="settingsMask">
+  <section class="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="settings-head"><h2 id="settingsTitle">设置</h2><button type="button" class="btn" id="closeSettings">完成</button></div>
+    <p class="settings-note" id="accountIdentity"></p>
+    <section id="accountManagement" hidden>
+      <h3>账号管理</h3><p class="settings-note">由你分配账号。每个账号拥有独立的项目、任务和标签。</p>
+      <form id="createAccount" class="account-create">
+        <label for="newUsername">用户名</label><input id="newUsername" required minlength="3" maxlength="40" pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{2,39}" autocomplete="off" placeholder="3–40位英文或数字等">
+        <label for="newPassword">初始密码</label><input id="newPassword" type="password" required minlength="8" maxlength="200" autocomplete="new-password" placeholder="至少8个字符">
+        <button class="btn primary" type="submit">创建账号</button>
+      </form>
+      <p id="accountFeedback" class="settings-note" role="status"></p>
+      <div id="accountList"></div>
+    </section>
+    <h3>项目名称</h3><p class="settings-note">修改名称后，项目中的任务保持不变。</p>
+    <div id="projectSettings"></div>
+    <h3>标签名称</h3><p class="settings-note">同名标签统一管理，修改后会同步更新所有项目和任务上的标签。</p>
+    <div id="labelSettings"></div>
+    <p id="settingsFeedback" class="settings-note" role="status" style="margin-top:16px"></p>
+  </section>
+</div>
+<div class="mask" id="mask">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h3 id="modalTitle">新增任务</h3>
+    <label>标题 *</label>
+    <input id="fTitle" placeholder="一个具体的、可执行的任务，例如：盘点杭州低转化城市并输出攻坚名单">
+    <label>说明</label>
+    <textarea id="fDesc" placeholder="背景、口径、产出物、节点等"></textarea>
+    <div class="row">
+      <div>
+        <label>标签</label>
+        <input id="fType" list="typeList" placeholder="选择或输入新标签">
+        <datalist id="typeList"></datalist>
+      </div>
+      <div>
+        <label>负责人</label>
+        <input id="fAssignee" list="assigneeList" placeholder="选择或输入">
+        <datalist id="assigneeList"></datalist>
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label>优先级</label>
+        <select id="fPriority"><option value="">无</option><option value="高">高</option><option value="中">中</option><option value="低">低</option></select>
+      </div>
+      <div>
+        <label>截止日</label>
+        <input id="fDue" type="date">
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label>项目</label>
+        <select id="fBoard"></select>
+      </div>
+      <div>
+        <label>状态</label>
+        <select id="fStatus"><option value="todo">待办</option><option value="doing">进行中</option><option value="done">已完成</option></select>
+      </div>
+    </div>
+    <div class="foot">
+      <button type="button" class="btn" id="btnCancel">取消</button>
+      <button type="button" class="btn primary" id="btnSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="mask" id="typeMask">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="typeModalTitle">
+    <h3 id="typeModalTitle">新增标签</h3>
+    <label>标签名称 *</label>
+    <input id="tName" placeholder="例如：攻坚客户">
+    <div id="tBoardRow">
+      <label>所属项目</label>
+      <select id="tBoard"></select>
+    </div>
+    <div class="foot">
+      <button type="button" class="btn" id="btnTypeCancel">取消</button>
+      <button type="button" class="btn primary" id="btnTypeSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="mask" id="chainMask">
+  <div class="modal chain-modal" role="dialog" aria-modal="true" aria-labelledby="chainTitle">
+    <div class="chain-head">
+      <div>
+        <h3 id="chainTitle">任务链拆解</h3>
+        <div class="chain-sub" id="chainSub"></div>
+      </div>
+      <div class="chain-actions">
+        <div class="chain-view" id="chainView" role="group" aria-label="视图">
+          <button type="button" data-view="list" class="active">列表</button>
+          <button type="button" data-view="graph">图形</button>
+        </div>
+        <button type="button" class="btn primary" id="btnAddBranch">＋ 支线</button>
+        <button type="button" class="btn" id="btnCloseChain">关闭</button>
+      </div>
+    </div>
+    <div class="chain-body" id="chainBody"></div>
+    <p class="hint chain-hint" id="chainHint">结构：支线（假设 / 验证方向）→ 节点 → 任务（一条或多条）。只有任务名称必填，改动会自动保存；Esc 关闭。</p>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status">
+  <span id="toastMsg"></span>
+  <button type="button" class="btn" id="btnToastUndo">撤销</button>
+</div>
+
+<script>
+const STORAGE_KEY = 'soaa-kanban-v2';
+const COLS = [ {key:'todo', label:'待办'}, {key:'doing', label:'进行中'}, {key:'done', label:'已完成'} ];
+const STATUS_KEYS = COLS.map(c => c.key);
+const DEFAULT_BOARDS = [
+  {key:'product', label:'产品管理'},
+  {key:'provider', label:'服务商管理'},
+  {key:'agent', label:'代理商管理'},
+];
+let BOARDS = DEFAULT_BOARDS.map(b => b.key);
+let BOARD_LABELS = Object.fromEntries(DEFAULT_BOARDS.map(b => [b.key, b.label]));
+const BRANCH_STATUS = [
+  {key:'todo', label:'待验证'},
+  {key:'doing', label:'验证中'},
+  {key:'done', label:'已验证'},
+  {key:'drop', label:'已放弃'},
+];
+function isBoardKey(b){ return BOARDS.includes(b); }
+function isUiBoardKey(b){ return b === 'all' || isBoardKey(b); }
+function normalizeBoardKey(b){ return b === '' ? '' : (isBoardKey(b) ? b : (BOARDS[0] || '')); }
+function syncBoards(){
+  BOARDS = (data.boards || []).map(b => b.key);
+  BOARD_LABELS = Object.fromEntries((data.boards || []).map(b => [b.key, b.label]));
+}
+
+const DEFAULT_TYPES = {
+  product: ['找商机','高价值产品','新品','政策传达','库存/SI','攻坚客户','方案赋能','无线进度','三大专项','本地案例','整体分析','新品/推广','会议签约','会议激活','会后30天','专项推广','问题求助','双周报流程','数据口径'],
+  provider: ['服务商覆盖','服务商对比','服务商贡献','服务商赋能','问题跟踪'],
+  agent: ['代理商覆盖','代理商对比','代理商贡献','代理商赋能','问题跟踪'],
+};
+
+function seedTasks(){
+  return [
+    {id:'s1', board:'product', title:'示例：完成本期双周报并校对数据口径页', desc:'先查水位，再按总部模板更新周报/省区产品360/数据口径，输出到 outputs/<id>/', type:'双周报流程', assignee:'', priority:'高', due:'', status:'todo'},
+    {id:'s2', board:'product', title:'示例：盘点低转化城市并输出攻坚客户名单', desc:'', type:'攻坚客户', assignee:'', priority:'中', due:'', status:'todo'},
+    {id:'s3', board:'product', title:'示例：核对无线 14 天回访与签收数据', desc:'', type:'无线进度', assignee:'', priority:'中', due:'', status:'todo'},
+    {id:'s4', board:'provider', title:'示例：盘点本期购买服务商清单并做对比', desc:'', type:'服务商对比', assignee:'', priority:'高', due:'', status:'todo'},
+    {id:'s5', board:'agent', title:'示例：盘点本期活跃代理商并做分层', desc:'', type:'代理商对比', assignee:'', priority:'中', due:'', status:'todo'},
+  ];
+}
+
+function localDate(){
+  const d = new Date();
+  const p = n => String(n).padStart(2,'0');
+  return d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate());
+}
+function newId(prefix){
+  return (prefix || 't') + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,8);
+}
+function sanitizeId(id){
+  const s = String(id ?? '');
+  return /^[A-Za-z0-9._:-]{1,80}$/.test(s) ? s : newId();
+}
+function uniqueStrings(list){
+  const out = [], seen = new Set();
+  (Array.isArray(list) ? list : []).forEach(item => {
+    const s = String(item ?? '').trim();
+    if (s && !seen.has(s)) { seen.add(s); out.push(s); }
+  });
+  return out;
+}
+function normalizeTask(t){
+  if (!t || typeof t !== 'object') return null;
+  const title = String(t.title ?? '').trim();
+  if (!title) return null;
+  const due = String(t.due ?? '');
+  const rawNo = Number(t.no);
+  const rawBoard = String(t.board ?? '').trim();
+  return {
+    id: sanitizeId(t.id),
+    no: Number.isInteger(rawNo) && rawNo >= 0 ? rawNo : null,
+    board: rawBoard === '_uncategorized' ? '' : rawBoard,
+    title,
+    desc: String(t.desc ?? ''),
+    type: String(t.type ?? '').trim(),
+    assignee: String(t.assignee ?? '').trim(),
+    priority: ['高','中','低'].includes(t.priority) ? t.priority : '',
+    due: /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : '',
+    status: STATUS_KEYS.includes(t.status) ? t.status : 'todo',
+    created: typeof t.created === 'number' ? t.created : Date.now(),
+  };
+}
+function normalizeChainTask(t){
+  if (!t || typeof t !== 'object') return null;
+  const due = String(t.due ?? '');
+  return {
+    id: sanitizeId(t.id),
+    title: String(t.title ?? '').trim(),
+    due: /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : '',
+    content: String(t.content ?? ''),
+    owner: String(t.owner ?? '').trim(),
+    expected: String(t.expected ?? ''),
+    status: STATUS_KEYS.includes(t.status) ? t.status : 'todo',
+  };
+}
+function normalizeChain(c){
+  if (!c || typeof c !== 'object') return null;
+  const taskId = String(c.taskId ?? '').trim();
+  if (!taskId) return null;
+  const branches = (Array.isArray(c.branches) ? c.branches : []).map(b => {
+    if (!b || typeof b !== 'object') return null;
+    return {
+      id: sanitizeId(b.id),
+      title: String(b.title ?? '').trim(),
+      status: BRANCH_STATUS.some(s => s.key === b.status) ? b.status : 'todo',
+      nodes: (Array.isArray(b.nodes) ? b.nodes : []).map(n => {
+        if (!n || typeof n !== 'object') return null;
+        return {
+          id: sanitizeId(n.id),
+          title: String(n.title ?? '').trim(),
+          tasks: (Array.isArray(n.tasks) ? n.tasks : []).map(normalizeChainTask).filter(Boolean),
+        };
+      }).filter(Boolean),
+    };
+  }).filter(Boolean);
+  return { taskId, branches };
+}
+function mergeDefaultTypes(types, deletedTypes, boardKeys){
+  const next = {}, deleted = {};
+  boardKeys.forEach(b => {
+    next[b] = uniqueStrings(types && types[b]);
+    deleted[b] = uniqueStrings(deletedTypes && deletedTypes[b]);
+    const have = new Set(next[b]);
+    const gone = new Set(deleted[b]);
+    (DEFAULT_TYPES[b] || []).forEach(ty => {
+      if (!have.has(ty) && !gone.has(ty)) { next[b].push(ty); have.add(ty); }
+    });
+  });
+  return { types: next, deletedTypes: deleted };
+}
+function normalizeBoards(raw){
+  if (!Array.isArray(raw)) return DEFAULT_BOARDS.map(b => ({ key: b.key, label: b.label }));
+  const out = [], seen = new Set();
+  raw.forEach(b => {
+    if (!b || typeof b !== 'object') return;
+    const key = String(b.key ?? '').trim();
+    const label = String(b.label ?? '').trim();
+    if (!/^[A-Za-z0-9._:-]{1,80}$/.test(key) || !label || seen.has(key)) return;
+    seen.add(key);
+    out.push({ key, label: label.slice(0, 80), no: Number.isInteger(b.no) && b.no >= 0 ? b.no : null });
+  });
+  return out;
+}
+function hydrate(raw){
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.tasks) || !raw.types || typeof raw.types !== 'object') return null;
+  const boards = normalizeBoards(raw.boards);
+  const boardKeys = boards.map(b => b.key);
+  const tasks = raw.tasks.map(normalizeTask).filter(Boolean);
+  tasks.forEach(t => {
+    if (t.board === '_uncategorized' || !boardKeys.includes(t.board)) t.board = '';
+    if (!t.board) t.type = '';
+  });
+  const merged = mergeDefaultTypes(raw.types, raw.deletedTypes, boardKeys);
+  const rawUi = raw.ui && raw.ui.board;
+  const board = (rawUi === 'all' || boardKeys.includes(rawUi)) ? rawUi : (boardKeys[0] || 'all');
+  const taskIds = new Set(tasks.map(t => t.id));
+  const seenChains = new Set();
+  const chains = (Array.isArray(raw.chains) ? raw.chains : []).map(normalizeChain).filter(c => {
+    if (!c || !taskIds.has(c.taskId) || seenChains.has(c.taskId)) return false;
+    seenChains.add(c.taskId);
+    return true;
+  });
+  const nextTaskNos = {...(raw.nextTaskNos || {})};
+  const nextProjectNo = Math.max(Number(raw.nextProjectNo) || 0, ...boards.map(b => (b.no ?? -1) + 1));
+  tasks.forEach(t => {
+    const scope = t.board || '_uncategorized';
+    if (t.no === null) t.no = nextTaskNos[scope] || 0;
+    nextTaskNos[scope] = Math.max(nextTaskNos[scope] || 0, t.no + 1);
+  });
+  return { tasks, boards, types: merged.types, deletedTypes: merged.deletedTypes, chains, nextProjectNo, nextTaskNos, ui: { board } };
+}
+function applyState(next){
+  data.tasks = next.tasks;
+  data.boards = next.boards || [];
+  syncBoards();
+  data.types = next.types;
+  data.deletedTypes = next.deletedTypes;
+  data.chains = next.chains || [];
+  data.nextProjectNo = next.nextProjectNo || 0;
+  data.nextTaskNos = next.nextTaskNos || {};
+  data.ui = next.ui || { board: curBoard };
+}
+function snapshot(){
+  return JSON.parse(JSON.stringify({
+    tasks: data.tasks,
+    boards: data.boards,
+    types: data.types,
+    deletedTypes: data.deletedTypes,
+    chains: data.chains,
+    nextProjectNo: data.nextProjectNo,
+    nextTaskNos: data.nextTaskNos,
+    ui: data.ui,
+  }));
+}
+
+/* ── 持久化：本地服务 + SQLite ──────────────────────────────
+   页面由 scripts/kanban_server.py 托管，读写全部走 /api/state，
+   落库 db/kanban.db。每次改动提交整份状态，服务端按 id 对账进表。
+   带版本号：多个窗口同时改会检测到冲突，自动同步到最新。      */
+
+const data = {
+  tasks: [],
+  boards: DEFAULT_BOARDS.map(b => ({ key: b.key, label: b.label })),
+  types: { product: [], provider: [], agent: [] },
+  deletedTypes: { product: [], provider: [], agent: [] },
+  chains: [],
+  nextProjectNo: 0,
+  nextTaskNos: {},
+  ui: { board: 'product' },
+};
+let curBoard = 'product';
+
+function uiBoardOf(){
+  const b = data.ui && data.ui.board;
+  return isUiBoardKey(b) ? b : (BOARDS[0] || 'all');
+}
+function boardTypesList(){
+  if (curBoard === 'all') {
+    return uniqueStrings(BOARDS.reduce((acc, b) => acc.concat(data.types[b] || []), []));
+  }
+  return data.types[curBoard] || [];
+}
+
+let serverVersion = 0;      // 服务端当前版本号
+let inflight = 0;           // 未完成的写入数
+let saveChain = Promise.resolve();
+let typeFilter = '';
+
+function setSync(cls, text){
+  document.getElementById('sync').className = 'sync' + (cls ? ' ' + cls : '');
+  document.getElementById('syncText').textContent = text;
+}
+function clockNow(){
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+}
+function showBanner(html){
+  const el = document.getElementById('banner');
+  el.innerHTML = html;
+  el.classList.add('show');
+}
+
+/* 读浏览器里旧版（file:// 源）留下的数据。
+   localStorage 按「源」隔离：旧看板是双击打开的（file:// 源），
+   新看板跑在 http://127.0.0.1:8765，两个源互相看不见 ——
+   所以只有在本页面自己也是 file:// 打开时，才读得到旧数据。 */
+function readLegacyLocal(){
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const n = hydrate(JSON.parse(raw));
+    return (n && n.tasks.length) ? n : null;
+  } catch (e) { return 'blocked'; }   // 区分「确实没数据」和「浏览器不让读」
+}
+
+/* 连不上服务时的提示。若本页是双击打开的、且浏览器里有旧数据，
+   额外给一个「下载旧数据」按钮，供导入到新看板。 */
+function showOfflineBanner(){
+  const old = readLegacyLocal();
+  let html = '<b>连不上数据服务。</b>看板现在配合本地服务运行，直接双击本文件打不开。<br>' +
+             '请到 <code>D:\\SOAa</code> 双击 <code>start-kanban.bat</code>，' +
+             '浏览器会自动打开看板（地址是 http://127.0.0.1:8765/ ）。';
+  if (old === 'blocked') {
+    html += '<br><br>另外：这个浏览器不让我读取本地存储（file:// 下的安全限制），' +
+            '所以没法自动检查有没有旧数据。如果你之前在看板上记过任务，' +
+            '告诉我一声，我给你换个方式取出来。';
+  } else if (old) {
+    html += '<br><br>另外：这个浏览器里还存着旧版看板的 <b>' + old.tasks.length + ' 条任务</b>。' +
+            '新看板在另一个源下读不到它们（浏览器安全限制），需要中转一次：' +
+            '<br>① 点下面按钮下载这份旧数据 &nbsp;② 双击 <code>start-kanban.bat</code> &nbsp;' +
+            '③ 在新看板右上角点「导入」选中刚下载的文件。' +
+            '<br><button type="button" class="btn primary" id="btnLegacy" ' +
+            'style="margin-top:10px">下载旧数据（' + old.tasks.length + ' 条）</button>';
+  }
+  showBanner(html);
+  const btn = document.getElementById('btnLegacy');
+  if (btn) btn.onclick = () => {
+    const o = readLegacyLocal();
+    if (o) downloadJson('看板旧数据-' + localDate() + '.json', o);
+  };
+}
+
+async function fetchState(){
+  const res = await fetch('api/state', { cache: 'no-store', headers: {'X-Kanban-User': currentUsername} });
+  if (res.status === 401) { location.assign('login'); throw new Error('登录已过期'); }
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return res.json();
+}
+
+let saveEpoch = 0;
+let unsaved = false;
+let currentUsername = "";
+let isAdmin = false;
+let RECOVERY_KEY = "";
+async function putState(state, opts){
+  inflight++;
+  setSync('busy', '保存中…');
+  try {
+    const res = await fetch('api/state', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Kanban-User': currentUsername },
+      // version 传 null = 强制覆盖（导入场景）
+      body: JSON.stringify({ version: (opts && opts.force) ? null : serverVersion, state }),
+    });
+    if (res.status === 409) {
+      saveEpoch++;
+      downloadJson('看板未合并改动-' + localDate() + '.json', snapshot());
+      unsaved = false;
+      try { localStorage.removeItem(RECOVERY_KEY); } catch (_) {}
+      const j = await res.json();
+      serverVersion = j.version;
+      const n = j.state ? hydrate(j.state) : null;
+      if (n) { applyState(n); curBoard = data.ui.board; typeFilter = ''; render(); }
+      setSync('err', '已被其他窗口更新');
+      showToast('保存冲突：已下载你的改动备份，并显示服务器最新数据');
+      return;
+    }
+    if (res.status === 401) { location.assign('login'); throw new Error('登录已过期'); }
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+    const j = await res.json();
+    serverVersion = j.version;
+    if (JSON.stringify(snapshot()) === JSON.stringify(state)) { unsaved = false; try { localStorage.removeItem(RECOVERY_KEY); } catch (_) {} }
+    if (j.numbering) {
+      data.boards.forEach(b => { if (Object.hasOwn(j.numbering.boards, b.key)) b.no = j.numbering.boards[b.key]; });
+      data.tasks.forEach(t => { if (Object.hasOwn(j.numbering.tasks, t.id)) t.no = j.numbering.tasks[t.id]; });
+      data.nextProjectNo = Math.max(data.nextProjectNo || 0, j.numbering.nextProjectNo);
+      Object.entries(j.numbering.nextTaskNos).forEach(([scope, value]) => { data.nextTaskNos[scope] = Math.max(data.nextTaskNos[scope] || 0, value); });
+      render();
+    }
+    setSync('', '已保存 ' + clockNow());
+  } catch (e) {
+    setSync('err', '保存失败');
+    unsaved = true;
+    try { localStorage.setItem(RECOVERY_KEY, JSON.stringify(snapshot())); } catch (_) {}
+    showToast('保存失败：' + e.message + '。改动保留在本页，请恢复网络后继续。');
+  } finally {
+    inflight--;
+  }
+}
+
+/* 所有改动最终都汇到这里。乐观更新：先渲染本地状态，请求排队后台发。 */
+function save(){
+  data.ui = { board: curBoard };
+  const payload = snapshot();
+  const epoch = saveEpoch;
+  unsaved = true;
+  try { localStorage.setItem(RECOVERY_KEY, JSON.stringify(payload)); } catch (_) {}
+  saveChain = saveChain.then(() => epoch === saveEpoch ? putState(payload) : undefined).catch(() => {});
+  return saveChain;
+}
+
+/* 轮询：别的窗口/设备改了，这边自动跟上 */
+async function pollState(){
+  if (document.getElementById('settingsMask').classList.contains('show') || unsaved || document.hidden || inflight > 0 || mask.classList.contains('show') || chainMask.classList.contains('show')) return;
+  try {
+    const j = await fetchState();
+    if (j.version === serverVersion) return;
+    if (!j.state) return;
+    const n = hydrate(j.state);
+    if (!n) return;
+    serverVersion = j.version;
+    applyState(n);
+    curBoard = data.ui.board;
+    if (typeFilter && !boardTypesList().includes(typeFilter)) typeFilter = '';
+    render();
+    setSync('', '已同步 ' + clockNow());
+  } catch (e) {
+    setSync('err', '服务已断开');
+  }
+}
+let editingId = null;
+let undoSnap = null;
+let toastTimer = null;
+
+const boardEl = document.getElementById('board');
+const typesEl = document.getElementById('types');
+const mask = document.getElementById('mask');
+const typeMask = document.getElementById('typeMask');
+const chainMask = document.getElementById('chainMask');
+const chainBody = document.getElementById('chainBody');
+const toast = document.getElementById('toast');
+const PR_ORDER = {'高':0,'中':1,'低':2,'':3};
+function esc(s){
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function isExample(t){ return /^示例[:：]/.test(t.title || ''); }
+
+function dueChip(t){
+  if (!t.due) return '';
+  const today = new Date(); today.setHours(0,0,0,0);
+  const diff = Math.round((new Date(t.due + 'T00:00:00') - today) / 86400000);
+  let cls = '';
+  if (diff < 0 && t.status !== 'done') cls = 'overdue';
+  else if (diff >= 0 && diff <= 3) cls = 'soon';
+  return `<span class="chip due ${cls}">截止 ${esc(t.due)}</span>`;
+}
+
+function showToast(msg){
+  undoSnap = null;
+  document.getElementById('btnUndo').hidden = true;
+  document.getElementById('btnToastUndo').hidden = true;
+  document.getElementById('toastMsg').textContent = msg;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 6000);
+}
+function setUndo(label, snap){
+  undoSnap = snap;
+  document.getElementById('btnUndo').hidden = false;
+  document.getElementById('btnToastUndo').hidden = false;
+  document.getElementById('toastMsg').textContent = label;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 6000);
+}
+function undo(){
+  if (!undoSnap) return;
+  const prev = undoSnap;
+  undoSnap = null;
+  document.getElementById('btnUndo').hidden = true;
+  toast.classList.remove('show');
+  applyState(prev);
+  curBoard = uiBoardOf();
+  typeFilter = '';
+  document.getElementById('assigneeFilter').value = '';
+  save(); render();
+}
+
+function rememberDeletedType(board, ty){
+  if (!(DEFAULT_TYPES[board] || []).includes(ty)) return;
+  const list = data.deletedTypes[board];
+  if (!list.includes(ty)) list.push(ty);
+}
+function forgetDeletedType(board, ty){
+  data.deletedTypes[board] = (data.deletedTypes[board] || []).filter(x => x !== ty);
+}
+
+function openTypeModal(){
+  if (!data.boards.length) { showToast('请先新增一个项目'); return; }
+  const all = curBoard === 'all';
+  const tBoard = document.getElementById('tBoard');
+  tBoard.innerHTML = data.boards.map(b =>
+    `<option value="${esc(b.key)}">${esc(b.label)}</option>`).join('');
+  tBoard.value = all ? data.boards[0].key : (isBoardKey(curBoard) ? curBoard : data.boards[0].key);
+  document.getElementById('tBoardRow').hidden = !all;
+  document.getElementById('tName').value = '';
+  typeMask.classList.add('show');
+  document.body.classList.add('modal-open');
+  document.getElementById('tName').focus();
+}
+function closeTypeModal(){
+  typeMask.classList.remove('show');
+  document.body.classList.remove('modal-open');
+}
+function saveType(){
+  const name = document.getElementById('tName').value.trim();
+  if (!name) { alert('标签名称必填'); return; }
+  const board = curBoard === 'all'
+    ? document.getElementById('tBoard').value
+    : curBoard;
+  if (!isBoardKey(board)) { alert('请选择项目'); return; }
+  if ((data.types[board] || []).includes(name)) { alert('「' + BOARD_LABELS[board] + '」下已有同名标签'); return; }
+  const snap = snapshot();
+  (data.types[board] = data.types[board] || []).push(name);
+  forgetDeletedType(board, name);
+  save(); closeTypeModal(); setUndo('已新增标签', snap); render();
+}
+
+function deleteType(ty){
+  if (!ty) return;
+  const affected = data.tasks.filter(t => t.type === ty);
+  const boardNames = [...new Set(affected.map(t => BOARD_LABELS[t.board] || t.board))];
+  const where = boardNames.length ? '（影响：' + boardNames.join('、') + '）' : '';
+  const msg = affected.length
+    ? '删除标签「' + ty + '」' + where + '？\n\n会从所有项目的 ' + affected.length + ' 条任务上去掉这个标签，任务本身保留。'
+    : '删除标签「' + ty + '」？\n\n会从所有项目移除这个标签。';
+  if (!confirm(msg)) return;
+  const snap = snapshot();
+  BOARDS.forEach(b => {
+    data.types[b] = (data.types[b] || []).filter(x => x !== ty);
+    rememberDeletedType(b, ty);
+  });
+  affected.forEach(t => { t.type = ''; });
+  if (typeFilter === ty) typeFilter = '';
+  save(); setUndo('已删除标签', snap); render();
+}
+
+function chainStats(taskId){
+  const c = data.chains.find(x => x.taskId === taskId);
+  const out = { branches: 0, total: 0, done: 0 };
+  if (!c) return out;
+  out.branches = c.branches.length;
+  c.branches.forEach(b => (b.nodes || []).forEach(n => (n.tasks || []).forEach(t => {
+    out.total++;
+    if (t.status === 'done') out.done++;
+  })));
+  return out;
+}
+function chainChip(taskId){
+  const s = chainStats(taskId);
+  if (!s.branches && !s.total) return '';
+  return `<span class="chip chain" title="任务链：${s.branches} 条支线，${s.done}/${s.total} 条任务已完成">支线 ${s.branches}${s.total ? ` · ${s.done}/${s.total}` : ''}</span>`;
+}
+function boardClass(key){
+  const i = data.boards.findIndex(b => b.key === key);
+  return i >= 0 ? 'bc-' + (i % 6) : 'bc-none';
+}
+
+async function accountRequest(payload){
+  const response = await fetch('api/accounts', {
+    method: payload ? 'POST' : 'GET',
+    headers: {'Content-Type':'application/json', 'X-Kanban-User': currentUsername},
+    ...(payload ? {body:JSON.stringify(payload)} : {}), cache:'no-store'
+  });
+  if (response.status === 401) { location.assign('login'); throw new Error('请重新登录'); }
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || '操作失败');
+  return result;
+}
+async function loadAccounts(){
+  const list = document.getElementById('accountList');
+  try {
+    const result = await accountRequest();
+    list.innerHTML = result.users.map(user => `<div class="account-entry" data-account="${esc(user.username)}"><strong>${esc(user.username)}</strong><span class="account-status">${user.is_admin ? '管理员' : (user.enabled ? '已启用' : '已停用')}</span>${user.is_admin ? '' : `<div class="account-actions"><input type="password" minlength="8" maxlength="200" autocomplete="new-password" placeholder="新密码（至少8个字符）" aria-label="${esc(user.username)} 的新密码"><button type="button" class="btn" data-account-action="reset">重置密码</button><button type="button" class="btn" data-account-action="${user.enabled ? 'disable' : 'enable'}">${user.enabled ? '停用' : '启用'}</button></div>`}</div>`).join('');
+  } catch (error) { document.getElementById('accountFeedback').textContent = error.message; }
+}
+document.getElementById('createAccount').addEventListener('submit', async e => {
+  e.preventDefault();
+  const button = e.target.querySelector('button');
+  button.disabled = true;
+  const feedback = document.getElementById('accountFeedback');
+  try {
+    await accountRequest({action:'create',username:document.getElementById('newUsername').value.trim(),password:document.getElementById('newPassword').value});
+    e.target.reset();
+    feedback.textContent = '账号已创建。请把用户名、密码和看板地址交给使用者。';
+    await loadAccounts();
+  } catch (error) { feedback.textContent = error.message; }
+  finally { button.disabled = false; }
+});
+document.getElementById('accountList').addEventListener('click', async e => {
+  const button = e.target.closest('[data-account-action]');
+  if (!button) return;
+  const entry = button.closest('[data-account]');
+  const action = button.dataset.accountAction;
+  const username = entry.dataset.account;
+  const input = entry.querySelector('input');
+  const password = input.value;
+  const feedback = document.getElementById('accountFeedback');
+  if (action === 'reset' && (password.length < 8 || password.length > 200)) { feedback.textContent = '新密码须为8–200个字符。'; input.focus(); return; }
+  if (!confirm((action === 'reset' ? '重置密码并退出该账号的所有登录' : action === 'disable' ? '停用账号并退出所有登录（数据保留）' : '重新启用账号') + '：' + username + '？')) return;
+  button.disabled = true;
+  try {
+    await accountRequest({action,username,...(action === 'reset' ? {password} : {})});
+    input.value = '';
+    feedback.textContent = action === 'reset' ? '密码已重置，旧登录已失效。' : action === 'disable' ? '账号已停用，数据已保留。' : '账号已重新启用。';
+    await loadAccounts();
+  } catch (error) { feedback.textContent = error.message; button.disabled = false; }
+});
+
+function renderSettings(){
+  document.getElementById('projectSettings').innerHTML = data.boards.map(b => `<form class="rename-row" data-project-key="${esc(b.key)}"><input aria-label="项目名称 ${esc(b.label)}" value="${esc(b.label)}" maxlength="80" required><button class="btn" type="submit">保存</button></form>`).join('') || '<p class="settings-note">还没有项目，请从项目导航新增。</p>';
+  const labels = uniqueStrings([...Object.values(data.types).flat(), ...data.tasks.map(t => t.type)]);
+  document.getElementById('labelSettings').innerHTML = labels.map(label => `<form class="rename-row" data-label-name="${esc(label)}"><input aria-label="标签名称 ${esc(label)}" value="${esc(label)}" maxlength="80" required><button class="btn" type="submit">保存</button></form>`).join('') || '<p class="settings-note">还没有标签。在看板中点击「＋ 标签」添加后，可在这里修改名称。</p>';
+}
+function openSettings(){
+  setProjectsOpen(false);
+  renderSettings();
+  document.getElementById('accountIdentity').textContent = '当前账号：' + currentUsername + (isAdmin ? '（管理员）' : '');
+  document.getElementById('accountManagement').hidden = !isAdmin;
+  if (isAdmin) loadAccounts();
+  document.getElementById('settingsFeedback').textContent = '';
+  document.getElementById('settingsMask').classList.add('show');
+  document.querySelector('.app-shell').inert = true;
+  document.body.classList.add('modal-open');
+  document.getElementById('closeSettings').focus();
+}
+function closeSettings(){
+  document.getElementById('settingsMask').classList.remove('show');
+  document.querySelector('.app-shell').inert = false;
+  document.body.classList.remove('modal-open');
+  (projectMedia.matches ? document.getElementById('toggleProjects') : document.getElementById('btnSettings')).focus();
+}
+document.getElementById('btnSettings').onclick = openSettings;
+document.getElementById('closeSettings').onclick = closeSettings;
+document.getElementById('settingsMask').addEventListener('click', e => { if (e.target.id === 'settingsMask') closeSettings(); });
+document.getElementById('settingsMask').addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); closeSettings(); }
+  if (e.key !== 'Tab') return;
+  const controls = [...e.currentTarget.querySelectorAll('button,input')].filter(el => el.getClientRects().length && !el.disabled);
+  const first = controls[0], last = controls[controls.length-1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
+document.getElementById('settingsMask').addEventListener('submit', async e => {
+  e.preventDefault();
+  const row = e.target;
+  if (!row.classList.contains('rename-row')) return;
+  const name = row.querySelector('input').value.trim();
+  const feedback = document.getElementById('settingsFeedback');
+  if (!name) { feedback.textContent = '名称不能为空。'; return; }
+  const snap = snapshot();
+  if (row.dataset.projectKey) {
+    const board = data.boards.find(b => b.key === row.dataset.projectKey);
+    if (!board) return;
+    if (data.boards.some(b => b.key !== board.key && b.label === name)) { feedback.textContent = '已有同名项目，请换一个名称。'; return; }
+    board.label = name;
+    syncBoards();
+  } else {
+    const old = row.dataset.labelName;
+    if (name !== old && (Object.values(data.types).some(list => list.includes(name)) || data.tasks.some(t => t.type === name))) { feedback.textContent = '已有同名标签，请换一个名称。'; return; }
+    if (name !== old) {
+      data.boards.forEach(b => {
+        const list = data.types[b.key] || [];
+        if (list.includes(old) || data.tasks.some(t => t.board === b.key && t.type === old)) {
+          data.types[b.key] = uniqueStrings([...list.filter(t => t !== old), name]);
+          rememberDeletedType(b.key, old);
+          forgetDeletedType(b.key, name);
+        }
+      });
+      data.tasks.forEach(t => { if (t.type === old) t.type = name; });
+      if (typeFilter === old) typeFilter = name;
+    }
+  }
+  const button = row.querySelector('button');
+  button.disabled = true;
+  const epoch = saveEpoch;
+  await save();
+  render();
+  renderSettings();
+  if (epoch !== saveEpoch) { feedback.textContent = '其他窗口更新了数据，本次改动已下载备份，请重新修改。'; return; }
+  feedback.textContent = unsaved ? '尚未保存到服务器，请检查网络；本页已保留改动。' : '修改已保存。';
+  if (!unsaved) setUndo('名称已修改，可撤销', snap);
+});
+
+function renderProjects(){
+  const query = document.getElementById('projectSearch').value.trim().toLocaleLowerCase();
+  const visible = data.boards.filter(b => b.label.toLocaleLowerCase().includes(query));
+  const count = key => data.tasks.filter(t => t.status !== 'done' && (key === 'all' || t.board === key)).length;
+  const row = (key, label, deletable) => `<div class="project-row ${curBoard === key ? 'active' : ''}"><button type="button" class="tab ${curBoard === key ? 'active' : ''}" data-board="${esc(key)}" ${curBoard === key ? 'aria-current="page"' : ''} title="${esc(label)}"><span class="project-name">${key !== 'all' ? '#' + (data.boards.find(b => b.key === key)?.no ?? '...') + ' \u00b7 ' : ''}${esc(label)}</span><span class="project-count" aria-label="${count(key)} 条未完成任务">${count(key)}</span></button>${deletable ? `<button type="button" class="project-delete" data-del-board="${esc(key)}" aria-label="删除项目 ${esc(label)}" title="删除项目">×</button>` : ''}</div>`;
+  const nav = document.getElementById('tabs');
+  const scroll = nav.scrollTop;
+  nav.innerHTML = row('all', '全部任务', false) + visible.map(b => row(b.key, b.label, true)).join('') + (!visible.length ? `<p class="project-empty">${query ? '没有匹配的项目' : '还没有项目，点击下方新增'}</p>` : '');
+  nav.scrollTop = scroll;
+  document.getElementById('projectTotal').textContent = data.boards.length + ' 个';
+}
+const projectMedia = window.matchMedia('(max-width: 800px)');
+function setProjectsOpen(open){
+  open = open && projectMedia.matches;
+  document.body.classList.toggle('projects-open', open);
+  document.getElementById('toggleProjects').setAttribute('aria-expanded', String(open));
+  document.getElementById('workspace').inert = open;
+  const sidebar = document.getElementById('projectSidebar');
+  if (open) { sidebar.setAttribute('role', 'dialog'); sidebar.setAttribute('aria-modal', 'true'); document.getElementById('projectSearch').focus(); }
+  else { sidebar.removeAttribute('role'); sidebar.removeAttribute('aria-modal'); }
+}
+document.getElementById('projectSearch').addEventListener('input', renderProjects);
+document.getElementById('btnAddBoard').onclick = () => { addBoard(); setProjectsOpen(false); };
+document.getElementById('toggleProjects').onclick = () => setProjectsOpen(true);
+function closeProjects(){ setProjectsOpen(false); document.getElementById('toggleProjects').focus(); }
+document.getElementById('closeProjects').onclick = closeProjects;
+document.getElementById('projectBackdrop').onclick = closeProjects;
+projectMedia.addEventListener('change', () => setProjectsOpen(false));
+document.getElementById('projectSidebar').addEventListener('keydown', e => {
+  if (!document.body.classList.contains('projects-open')) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeProjects(); }
+  if (e.key === 'Tab') {
+    const targets = [...document.getElementById('projectSidebar').querySelectorAll('button,input')].filter(el => el.getClientRects().length);
+    const first = targets[0], last = targets[targets.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+});
+
+function render(){
+  if (curBoard !== 'all' && !isBoardKey(curBoard)) curBoard = BOARDS[0] || 'all';
+  const boardTypes = boardTypesList();
+  const assignee = document.getElementById('assigneeFilter').value;
+  renderProjects();
+  document.getElementById('currentProjectTitle').textContent = curBoard === 'all' ? '全部任务' : ('#' + (data.boards.find(b => b.key === curBoard)?.no ?? '...') + ' \u00b7 ' + (BOARD_LABELS[curBoard] || '项目'));
+  document.getElementById('btnClearExamples').hidden = !data.tasks.some(isExample);
+  document.getElementById('btnUndo').hidden = !undoSnap;
+
+  const scope = data.tasks.filter(t => curBoard === 'all' || t.board === curBoard);
+
+  typesEl.innerHTML = '<span class="lbl">标签：</span>' +
+    `<span class="tchip ${!typeFilter ? 'active' : ''}" role="button" tabindex="0" data-all="1">全部</span>` +
+    boardTypes.map(ty => {
+      const nOpen = scope.filter(t => t.type === ty && t.status !== 'done').length;
+      return `<span class="tchip ${typeFilter === ty ? 'active' : ''}" role="button" tabindex="0" data-type="${esc(ty)}">${esc(ty)}${nOpen ? ` <b>${nOpen}</b>` : ''}<span class="x" data-x="1" title="删除此标签">×</span></span>`;
+    }).join('') +
+    `<span class="tchip add" role="button" tabindex="0" data-add="1" title="新增标签">＋ 标签</span>`;
+
+  const tfSel = document.getElementById('typeFilter');
+  tfSel.innerHTML = '<option value="">全部标签</option>' + boardTypes.map(ty =>
+    `<option value="${esc(ty)}" ${ty === typeFilter ? 'selected' : ''}>${esc(ty)}</option>`
+  ).join('');
+  tfSel.value = typeFilter;
+
+  const aSel = document.getElementById('assigneeFilter');
+  const people = [...new Set(scope.map(t => t.assignee).filter(Boolean))].sort();
+  aSel.innerHTML = '<option value="">全部负责人</option>' + people.map(p =>
+    `<option value="${esc(p)}" ${p === assignee ? 'selected' : ''}>${esc(p)}</option>`
+  ).join('');
+  if (assignee && people.includes(assignee)) aSel.value = assignee;
+  else aSel.value = '';
+  const assigneeNow = aSel.value;
+
+  const list = scope
+    .filter(t => !typeFilter || t.type === typeFilter)
+    .filter(t => !assigneeNow || t.assignee === assigneeNow);
+
+  boardEl.innerHTML = COLS.map(col => {
+    const items = list.filter(t => t.status === col.key)
+      .sort((a,b) => (PR_ORDER[a.priority] ?? 3) - (PR_ORDER[b.priority] ?? 3) || String(a.due || '9999').localeCompare(String(b.due || '9999')));
+    return `<div class="col" data-status="${col.key}">
+      <h2>${col.label}<span class="count">${items.length}</span></h2>
+      ${items.map(t => `
+        <div class="card ${boardClass(t.board)}" draggable="true" data-id="${esc(t.id)}">
+          <div class="title">${esc(t.title)}</div>
+          ${t.desc ? `<div class="desc">${esc(t.desc)}</div>` : ''}
+          <div class="meta">
+            ${Number.isInteger(t.no) ? `<span class="chip no">#${t.no}</span>` : ''}
+            ${curBoard === 'all' && t.board ? `<span class="chip">${esc(BOARD_LABELS[t.board] || '')}</span>` : ''}
+            ${curBoard === 'all' && !t.board ? '<span class="chip">未分类</span>' : ''}
+            ${t.priority ? `<span class="chip ${t.priority === '高' ? 'high' : t.priority === '中' ? 'mid' : 'low'}">${t.priority}</span>` : ''}
+            ${t.type ? `<span class="chip type">${esc(t.type)}</span>` : ''}
+            ${t.assignee ? `<span class="chip">${esc(t.assignee)}</span>` : ''}
+            ${chainChip(t.id)}
+            ${dueChip(t)}
+          </div>
+          <div class="ops">
+            <select class="st" data-act="status" aria-label="状态">${COLS.map(c => `<option value="${c.key}" ${t.status === c.key ? 'selected' : ''}>${c.label}</option>`).join('')}</select>
+            <a data-act="chain">拆解</a>
+            <a data-act="edit">编辑</a>
+            <a data-act="del" class="del">删除</a>
+          </div>
+        </div>`).join('') || '<div class="empty">暂无任务</div>'}
+    </div>`;
+  }).join('');
+
+  document.getElementById('typeList').innerHTML = boardTypes.map(ty => `<option value="${esc(ty)}">`).join('');
+  document.getElementById('assigneeList').innerHTML = people.map(p => `<option value="${esc(p)}">`).join('');
+  bindEvents();
+}
+
+function moveTask(id, status){
+  const t = data.tasks.find(x => x.id === id);
+  if (!t || t.status === status || !STATUS_KEYS.includes(status)) return;
+  t.status = status;
+  save(); render();
+}
+
+function bindEvents(){
+  document.querySelectorAll('.card').forEach(card => {
+    const ops = card.querySelector('.ops');
+    ops.addEventListener('mousedown', e => e.stopPropagation());
+    card.addEventListener('dragstart', e => {
+      if (e.target.closest('.ops')) { e.preventDefault(); return; }
+      e.dataTransfer.setData('text/plain', card.dataset.id);
+      e.dataTransfer.effectAllowed = 'move';
+    });
+    card.addEventListener('click', e => {
+      const id = card.dataset.id;
+      const act = e.target.dataset && e.target.dataset.act;
+      if (act === 'del') { del(id); return; }
+      if (act === 'chain') { openChain(id); return; }
+      if (act === 'edit' || e.target.classList.contains('title')) openModal(id);
+    });
+    card.querySelector('select.st').addEventListener('change', e => {
+      moveTask(card.dataset.id, e.target.value);
+    });
+  });
+  document.querySelectorAll('.col').forEach(col => {
+    col.addEventListener('dragover', e => { e.preventDefault(); col.classList.add('dragover'); });
+    col.addEventListener('dragleave', () => col.classList.remove('dragover'));
+    col.addEventListener('drop', e => {
+      e.preventDefault();
+      col.classList.remove('dragover');
+      const id = e.dataTransfer.getData('text/plain');
+      if (id) moveTask(id, col.dataset.status);
+    });
+  });
+  typesEl.querySelectorAll('.tchip').forEach(chip => {
+    chip.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); chip.click(); }
+    });
+    chip.addEventListener('click', e => {
+      if (chip.dataset.add) { openTypeModal(); return; }
+      if (e.target.dataset.x) {
+        deleteType(chip.dataset.type);
+        return;
+      }
+      if (chip.dataset.all) { typeFilter = ''; render(); return; }
+      const ty = chip.dataset.type;
+      typeFilter = (typeFilter === ty) ? '' : ty;
+      render();
+    });
+  });
+}
+
+/* ── 任务链拆解：支线 → 节点 → 任务 ───────────────────── */
+
+let chainTaskId = null;
+let chainSaveTimer = null;
+let chainView = 'list';
+
+function chainOf(taskId, create){
+  let c = data.chains.find(x => x.taskId === taskId);
+  if (!c && create) { c = { taskId, branches: [] }; data.chains.push(c); }
+  return c;
+}
+function openChain(taskId){
+  const t = data.tasks.find(x => x.id === taskId);
+  if (!t) return;
+  chainTaskId = taskId;
+  chainOf(taskId, true);
+  document.getElementById('chainSub').textContent =
+    (Number.isInteger(t.no) ? '#' + t.no + ' · ' : '') + t.title;
+  renderChain();
+  chainMask.classList.add('show');
+  document.body.classList.add('modal-open');
+}
+function closeChain(){
+  flushChainSave();
+  chainMask.classList.remove('show');
+  document.body.classList.remove('modal-open');
+  chainTaskId = null;
+  render();
+}
+function scheduleChainSave(){
+  clearTimeout(chainSaveTimer);
+  chainSaveTimer = setTimeout(flushChainSave, 500);
+}
+function flushChainSave(){
+  if (chainSaveTimer) { clearTimeout(chainSaveTimer); chainSaveTimer = null; }
+  if (chainTaskId) save();
+}
+
+function renderChain(){
+  const c = chainOf(chainTaskId, true);
+  if (!c) return;
+  if (chainView === 'graph') { renderChainGraph(c); return; }
+  updateChainHint();
+  if (!c.branches.length) {
+    chainBody.innerHTML = '<div class="chain-empty">还没有支线。点右上角「＋ 支线」开始拆解，一条支线就是一个待验证的假设。</div>';
+    return;
+  }
+  chainBody.innerHTML = c.branches.map((b, bi) => `
+    <div class="branch" data-branch="${esc(b.id)}">
+      <div class="branch-head">
+        <input data-field="title" value="${esc(b.title)}" placeholder="支线 ${bi+1} 名称（例如：假设 A —— 客户根本没有需求）">
+        <select data-field="status">${BRANCH_STATUS.map(s => `<option value="${s.key}" ${b.status === s.key ? 'selected' : ''}>${s.label}</option>`).join('')}</select>
+        <button type="button" class="link-del" data-del="branch">删除支线</button>
+      </div>
+      <div>${(b.nodes || []).map((n, ni) => chainNodeHtml(n, ni)).join('')}</div>
+      <div class="branch-foot"><button type="button" class="btn" data-add="node">＋ 节点</button></div>
+    </div>`).join('');
+}
+
+function updateChainHint(){
+  const el = document.getElementById('chainHint');
+  if (!el) return;
+  el.textContent = chainView === 'graph'
+    ? '图形视图（只读）：切回「列表」可编辑。结构：主体任务 → 支线 → 节点 → 任务；Esc 关闭。'
+    : '结构：支线（假设 / 验证方向）→ 节点 → 任务（一条或多条）。只有任务名称必填，改动会自动保存；Esc 关闭。';
+}
+function setChainView(view){
+  chainView = view === 'graph' ? 'graph' : 'list';
+  document.querySelectorAll('#chainView button').forEach(b => {
+    b.classList.toggle('active', b.dataset.view === chainView);
+  });
+  document.getElementById('btnAddBranch').hidden = chainView === 'graph';
+  chainBody.scrollTop = 0;
+  renderChain();
+}
+function jumpFromGraph(el){
+  const kind = el.dataset.goto;
+  const id = el.dataset.gid;
+  if (!kind || !id) return;
+  setChainView('list');
+  const selector = kind === 'branch' ? '[data-branch="' + id + '"]'
+    : kind === 'node' ? '[data-node="' + id + '"]'
+    : '[data-task="' + id + '"]';
+  const target = chainBody.querySelector(selector);
+  if (!target) return;
+  const input = target.querySelector('input[data-field="title"]');
+  (input || target).scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (input) input.focus({ preventScroll: true });
+  target.classList.add('flash');
+  setTimeout(() => target.classList.remove('flash'), 1200);
+}
+
+function renderChainGraph(c){
+  updateChainHint();
+  const task = data.tasks.find(x => x.id === c.taskId);
+  if (!c.branches.length) {
+    chainBody.innerHTML = '<div class="g-graph-empty">还没有支线。切回「列表」，点「＋ 支线」开始拆解。</div>';
+    return;
+  }
+  chainBody.innerHTML = `<div class="chain-graph"><div class="g-row">
+    <div class="g-box g-root g-parent">
+      <div class="g-title">${task && Number.isInteger(task.no) ? '#' + task.no + ' ' : ''}${esc(task ? task.title : '')}</div>
+      <div class="g-meta">主体任务</div>
+    </div>
+    <div class="g-children">${c.branches.map(graphBranchRow).join('')}</div>
+  </div></div>`;
+}
+function graphBranchRow(b){
+  const nodes = b.nodes || [];
+  const taskCount = nodes.reduce((a, n) => a + (n.tasks || []).length, 0);
+  const status = BRANCH_STATUS.find(s => s.key === b.status) || BRANCH_STATUS[0];
+  const children = nodes.map(graphNodeRow).join('') || '<div class="g-empty">暂无节点</div>';
+  return `<div class="g-row">
+    <div class="g-box g-branch g-parent st-${esc(b.status)} g-clickable" data-goto="branch" data-gid="${esc(b.id)}" role="button" tabindex="0" title="点击编辑支线">
+      <div class="g-title">${esc(b.title || '（未命名支线）')}</div>
+      <div class="g-meta">${nodes.length} 节点 · ${taskCount} 任务</div>
+      <span class="g-status">${status.label}</span>
+    </div>
+    <div class="g-children">${children}</div>
+  </div>`;
+}
+function graphNodeRow(n){
+  const tasks = n.tasks || [];
+  const children = tasks.map(graphTaskLeaf).join('') || '<div class="g-empty">暂无任务</div>';
+  return `<div class="g-row">
+    <div class="g-box g-node g-parent g-clickable" data-goto="node" data-gid="${esc(n.id)}" role="button" tabindex="0" title="点击编辑节点">
+      <div class="g-title">${esc(n.title || '（未命名节点）')}</div>
+      <div class="g-meta">${tasks.length} 任务</div>
+    </div>
+    <div class="g-children">${children}</div>
+  </div>`;
+}
+function graphTaskLeaf(t){
+  const status = COLS.find(c => c.key === t.status) || COLS[0];
+  const meta = [status.label];
+  if (t.owner) meta.push(t.owner);
+  if (t.due) meta.push(t.due);
+  return `<div class="g-box g-task g-clickable" data-goto="task" data-gid="${esc(t.id)}" role="button" tabindex="0" title="点击编辑任务">
+    <div class="g-title"><span class="g-dot ${esc(t.status)}"></span>${esc(t.title || '（未命名任务）')}</div>
+    <div class="g-meta">${meta.map(esc).join(' · ')}</div>
+  </div>`;
+}
+function chainNodeHtml(n, ni){
+  return `<div class="node" data-node="${esc(n.id)}">
+    <div class="node-head">
+      <input data-field="title" value="${esc(n.title)}" placeholder="节点 ${ni+1} 名称（可留空）">
+      <button type="button" class="link-del" data-del="node">删除节点</button>
+    </div>
+    <div class="ctasks">
+      ${(n.tasks || []).map(chainTaskHtml).join('') || '<div class="empty">暂无任务，点下面「＋ 任务」添加；一个节点可以放多条任务。</div>'}
+    </div>
+    <div class="branch-foot"><button type="button" class="btn" data-add="task">＋ 任务</button></div>
+  </div>`;
+}
+function chainTaskHtml(t){
+  return `<div class="ctask" data-task="${esc(t.id)}">
+    <div class="ctask-top">
+      <input data-field="title" value="${esc(t.title)}" placeholder="任务名称（必填）">
+      <input type="date" data-field="due" value="${esc(t.due)}" title="时间">
+      <input data-field="owner" value="${esc(t.owner)}" placeholder="责任人">
+      <select data-field="status">${COLS.map(c => `<option value="${c.key}" ${t.status === c.key ? 'selected' : ''}>${c.label}</option>`).join('')}</select>
+      <button type="button" class="link-del big" data-del="task" title="删除任务">×</button>
+    </div>
+    <div class="ctask-bottom">
+      <textarea data-field="content" placeholder="内容 / 怎么做（可留空）">${esc(t.content)}</textarea>
+      <textarea data-field="expected" placeholder="预期结果（可留空）">${esc(t.expected)}</textarea>
+    </div>
+  </div>`;
+}
+
+function addBranch(){
+  const c = chainOf(chainTaskId, true);
+  if (!c) return;
+  c.branches.push({ id: newId('b'), title: '', status: 'todo', nodes: [] });
+  scheduleChainSave(); renderChain();
+  const els = chainBody.querySelectorAll('.branch');
+  const last = els[els.length - 1];
+  if (last) last.querySelector('.branch-head input').focus();
+}
+function addNode(branchId){
+  const c = chainOf(chainTaskId, false);
+  const b = c && c.branches.find(x => x.id === branchId);
+  if (!b) return;
+  (b.nodes = b.nodes || []).push({ id: newId('n'), title: '', tasks: [] });
+  scheduleChainSave(); renderChain();
+  const branchEl = chainBody.querySelector('[data-branch="' + branchId + '"]');
+  if (!branchEl) return;
+  const nodes = branchEl.querySelectorAll('.node');
+  const last = nodes[nodes.length - 1];
+  if (last) last.querySelector('.node-head input').focus();
+}
+function addChainTask(branchId, nodeId){
+  const c = chainOf(chainTaskId, false);
+  const b = c && c.branches.find(x => x.id === branchId);
+  const n = b && (b.nodes || []).find(x => x.id === nodeId);
+  if (!n) return;
+  (n.tasks = n.tasks || []).push({
+    id: newId('ct'), title: '', due: '', content: '', owner: '', expected: '', status: 'todo',
+  });
+  scheduleChainSave(); renderChain();
+  const nodeEl = chainBody.querySelector('[data-node="' + nodeId + '"]');
+  if (!nodeEl) return;
+  const tasks = nodeEl.querySelectorAll('.ctask');
+  const last = tasks[tasks.length - 1];
+  if (last) last.querySelector('input[data-field="title"]').focus();
+}
+function deleteBranch(branchId){
+  const c = chainOf(chainTaskId, false);
+  const b = c && c.branches.find(x => x.id === branchId);
+  if (!b) return;
+  const n = (b.nodes || []).reduce((a, x) => a + (x.tasks || []).length, 0);
+  const label = b.title ? '「' + b.title + '」' : '';
+  if (!confirm('删除支线' + label + (n ? '及其 ' + n + ' 条任务' : '') + '？')) return;
+  c.branches = c.branches.filter(x => x.id !== branchId);
+  scheduleChainSave(); renderChain();
+}
+function deleteNode(branchId, nodeId){
+  const c = chainOf(chainTaskId, false);
+  const b = c && c.branches.find(x => x.id === branchId);
+  if (!b) return;
+  const n = (b.nodes || []).find(x => x.id === nodeId);
+  if (!n) return;
+  const count = (n.tasks || []).length;
+  const label = n.title ? '「' + n.title + '」' : '';
+  if (!confirm('删除节点' + label + (count ? '及其 ' + count + ' 条任务' : '') + '？')) return;
+  b.nodes = (b.nodes || []).filter(x => x.id !== nodeId);
+  scheduleChainSave(); renderChain();
+}
+function deleteChainTask(branchId, nodeId, taskId){
+  const c = chainOf(chainTaskId, false);
+  const b = c && c.branches.find(x => x.id === branchId);
+  const n = b && (b.nodes || []).find(x => x.id === nodeId);
+  if (!n) return;
+  n.tasks = (n.tasks || []).filter(x => x.id !== taskId);
+  scheduleChainSave(); renderChain();
+}
+
+function updateChainField(el){
+  const c = chainOf(chainTaskId, false);
+  if (!c) return;
+  const field = el.dataset.field;
+  const taskEl = el.closest('[data-task]');
+  const nodeEl = el.closest('[data-node]');
+  const branchEl = el.closest('[data-branch]');
+  const branch = branchEl && c.branches.find(x => x.id === branchEl.dataset.branch);
+  if (!branch) return;
+  if (taskEl) {
+    const node = (branch.nodes || []).find(x => x.id === nodeEl.dataset.node);
+    const t = node && (node.tasks || []).find(x => x.id === taskEl.dataset.task);
+    if (!t) return;
+    if (field === 'due') t.due = /^\d{4}-\d{2}-\d{2}$/.test(el.value) ? el.value : '';
+    else if (field === 'status') t.status = STATUS_KEYS.includes(el.value) ? el.value : 'todo';
+    else if (field === 'owner' || field === 'title') t[field] = el.value.trim();
+    else t[field] = el.value;
+  } else if (nodeEl) {
+    if (field === 'title') {
+      const node = (branch.nodes || []).find(x => x.id === nodeEl.dataset.node);
+      if (node) node.title = el.value.trim();
+    }
+  } else if (field === 'status') {
+    branch.status = BRANCH_STATUS.some(s => s.key === el.value) ? el.value : 'todo';
+  } else if (field === 'title') {
+    branch.title = el.value.trim();
+  }
+  scheduleChainSave();
+}
+
+chainBody.addEventListener('input', e => {
+  if (e.target.dataset.field) updateChainField(e.target);
+});
+chainBody.addEventListener('change', e => {
+  if (e.target.dataset.field) updateChainField(e.target);
+});
+chainBody.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const gotoEl = e.target.closest('[data-goto]');
+  if (!gotoEl) return;
+  e.preventDefault();
+  jumpFromGraph(gotoEl);
+});
+chainBody.addEventListener('click', e => {
+  const gotoEl = e.target.closest('[data-goto]');
+  if (gotoEl) { jumpFromGraph(gotoEl); return; }
+  const addBtn = e.target.closest('[data-add]');
+  if (addBtn) {
+    const branchEl = addBtn.closest('[data-branch]');
+    const nodeEl = addBtn.closest('[data-node]');
+    if (addBtn.dataset.add === 'node') addNode(branchEl.dataset.branch);
+    else if (addBtn.dataset.add === 'task') addChainTask(branchEl.dataset.branch, nodeEl.dataset.node);
+    return;
+  }
+  const delBtn = e.target.closest('[data-del]');
+  if (!delBtn) return;
+  const branchEl = delBtn.closest('[data-branch]');
+  const nodeEl = delBtn.closest('[data-node]');
+  const taskEl = delBtn.closest('[data-task]');
+  if (delBtn.dataset.del === 'branch') deleteBranch(branchEl.dataset.branch);
+  else if (delBtn.dataset.del === 'node') deleteNode(branchEl.dataset.branch, nodeEl.dataset.node);
+  else if (delBtn.dataset.del === 'task') deleteChainTask(branchEl.dataset.branch, nodeEl.dataset.node, taskEl.dataset.task);
+});
+
+function syncModalTypeList(board){
+  const types = board ? (data.types[board] || []) : [];
+  document.getElementById('typeList').innerHTML = types.map(ty => `<option value="${esc(ty)}">`).join('');
+  fType.disabled = !board;
+  fType.placeholder = board ? '选择或输入新标签' : '未分类任务没有标签';
+}
+function openModal(id){
+  editingId = id || null;
+  const t = id ? data.tasks.find(x => x.id === id) : null;
+  document.getElementById('modalTitle').textContent = id
+    ? ('编辑任务' + (t && Number.isInteger(t.no) ? ' #' + t.no : ''))
+    : '新增任务';
+  fBoard.innerHTML = data.boards.map(b =>
+    `<option value="${esc(b.key)}">${esc(b.label)}</option>`).join('') +
+    '<option value="">未分类</option>';
+  const defaultBoard = t
+    ? (t.board || '')
+    : (isBoardKey(curBoard) ? curBoard : (data.boards[0] ? data.boards[0].key : ''));
+  fBoard.value = defaultBoard;
+  syncModalTypeList(defaultBoard);
+  fTitle.value = t ? t.title : '';
+  fDesc.value = t ? t.desc : '';
+  const presetType = t
+    ? t.type
+    : (defaultBoard && typeFilter && (data.types[defaultBoard] || []).includes(typeFilter) ? typeFilter : '');
+  fType.value = presetType || '';
+  fAssignee.value = t ? t.assignee : '';
+  fPriority.value = t ? t.priority : '';
+  fDue.value = t ? t.due : '';
+  fStatus.value = t ? t.status : 'todo';
+  mask.classList.add('show');
+  document.body.classList.add('modal-open');
+  fTitle.focus();
+}
+function closeModal(){
+  mask.classList.remove('show');
+  document.body.classList.remove('modal-open');
+  editingId = null;
+}
+function del(id){
+  const t = data.tasks.find(x => x.id === id);
+  if (!t) return;
+  if (!confirm('确定删除「' + t.title + '」？')) return;
+  const snap = snapshot();
+  data.tasks = data.tasks.filter(x => x.id !== id);
+  data.chains = data.chains.filter(c => c.taskId !== id);
+  save(); setUndo('已删除任务', snap); render();
+}
+function saveTask(){
+  const title = fTitle.value.trim();
+  if (!title) { alert('标题必填'); return; }
+  const board = fBoard.value === '' ? '' : normalizeBoardKey(fBoard.value);
+  const type = board ? fType.value.trim() : '';
+  if (board && type && !(data.types[board] || []).includes(type)) {
+    (data.types[board] = data.types[board] || []).push(type);
+  }
+  if (board && type) forgetDeletedType(board, type);
+  const d = {
+    title,
+    desc: fDesc.value.trim(),
+    type,
+    assignee: fAssignee.value.trim(),
+    priority: fPriority.value,
+    due: fDue.value,
+    board,
+    status: STATUS_KEYS.includes(fStatus.value) ? fStatus.value : 'todo',
+  };
+  if (editingId) {
+    const t = data.tasks.find(x => x.id === editingId);
+    if (!t) { alert('任务已不存在'); closeModal(); render(); return; }
+    if (t.board !== d.board) {
+      const scope = d.board || '_uncategorized';
+      t.no = data.nextTaskNos[scope] || 0;
+      data.nextTaskNos[scope] = t.no + 1;
+    }
+    Object.assign(t, d);
+  } else {
+    const scope = d.board || '_uncategorized';
+    const no = data.nextTaskNos[scope] || 0;
+    data.nextTaskNos[scope] = no + 1;
+    data.tasks.push({ id: newId(), no, created: Date.now(), ...d });
+  }
+  if (curBoard !== 'all' && d.board !== curBoard) switchBoard(d.board || 'all', { keepAssignee: true });
+  save(); render(); closeModal();
+}
+
+function switchBoard(b, opts){
+  curBoard = isUiBoardKey(b) ? b : (BOARDS[0] || 'all');
+  typeFilter = '';
+  document.getElementById('typeFilter').value = '';
+  if (!opts || !opts.keepAssignee) document.getElementById('assigneeFilter').value = '';
+  save();
+  render();
+}
+function addBoard(){
+  const name = (prompt('新增项目名称') || '').trim();
+  if (!name) return;
+  if (data.boards.some(b => b.label === name)) { showToast('项目「' + name + '」已存在'); return; }
+  const snap = snapshot();
+  const key = newId('board');
+  data.boards.push({ key, label: name, no: data.nextProjectNo++ });
+  data.types[key] = [];
+  data.deletedTypes[key] = [];
+  syncBoards();
+  curBoard = key;
+  typeFilter = '';
+  document.getElementById('typeFilter').value = '';
+  document.getElementById('assigneeFilter').value = '';
+  save();
+  setUndo('已新增项目', snap);
+  render();
+}
+function deleteBoard(key){
+  const board = data.boards.find(b => b.key === key);
+  if (!board) return;
+  const affected = data.tasks.filter(t => t.board === key);
+  const msg = affected.length
+    ? '删除项目「' + board.label + '」？\n\n项目下的 ' + affected.length + ' 条任务会保留，但变成「未分类」（只在「全部」视图显示），标签会一并去掉。'
+    : '删除项目「' + board.label + '」？';
+  if (!confirm(msg)) return;
+  const snap = snapshot();
+  affected.forEach(t => { t.board = ''; t.type = ''; });
+  data.boards = data.boards.filter(b => b.key !== key);
+  delete data.types[key];
+  delete data.deletedTypes[key];
+  syncBoards();
+  if (curBoard === key) curBoard = 'all';
+  if (typeFilter && !boardTypesList().includes(typeFilter)) typeFilter = '';
+  save();
+  setUndo('已删除项目', snap);
+  render();
+}
+
+document.getElementById('btnAdd').onclick = () => openModal(null);
+document.getElementById('btnCancel').onclick = closeModal;
+document.getElementById('btnSave').onclick = saveTask;
+document.getElementById('btnUndo').onclick = undo;
+document.getElementById('btnToastUndo').onclick = undo;
+fBoard.onchange = () => {
+  syncModalTypeList(fBoard.value);
+  if (!fBoard.value) fType.value = '';
+};
+document.getElementById('btnTypeCancel').onclick = closeTypeModal;
+document.getElementById('btnTypeSave').onclick = saveType;
+document.getElementById('btnAddBranch').onclick = addBranch;
+document.getElementById('btnCloseChain').onclick = closeChain;
+document.querySelectorAll('#chainView button').forEach(b => {
+  b.onclick = () => setChainView(b.dataset.view);
+});
+mask.addEventListener('click', e => { if (e.target === mask) closeModal(); });
+typeMask.addEventListener('click', e => { if (e.target === typeMask) closeTypeModal(); });
+chainMask.addEventListener('click', e => { if (e.target === chainMask) closeChain(); });
+document.addEventListener('keydown', e => {
+  if (chainMask.classList.contains('show')) {
+    if (e.key === 'Escape') { e.preventDefault(); closeChain(); }
+    return;
+  }
+  if (typeMask.classList.contains('show')) {
+    if (e.key === 'Escape') { e.preventDefault(); closeTypeModal(); }
+    if (e.key === 'Enter') { e.preventDefault(); saveType(); }
+    return;
+  }
+  if (!mask.classList.contains('show')) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeModal(); }
+  if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); saveTask(); }
+});
+document.getElementById('tabs').addEventListener('click', e => {
+  if (e.target.closest('#btnAddBoard')) { addBoard(); return; }
+  const delBtn = e.target.closest('[data-del-board]');
+  if (delBtn) { deleteBoard(delBtn.dataset.delBoard); return; }
+  const tab = e.target.closest('[data-board]');
+  if (tab) { switchBoard(tab.dataset.board); if (projectMedia.matches) closeProjects(); }
+});
+document.getElementById('typeFilter').onchange = e => { typeFilter = e.target.value; render(); };
+document.getElementById('assigneeFilter').onchange = render;
+
+document.getElementById('btnClearExamples').onclick = () => {
+  const n = data.tasks.filter(isExample).length;
+  if (!n) return;
+  if (!confirm('删除 ' + n + ' 条示例任务？')) return;
+  const snap = snapshot();
+  const removed = new Set(data.tasks.filter(isExample).map(t => t.id));
+  data.tasks = data.tasks.filter(t => !isExample(t));
+  data.chains = data.chains.filter(c => !removed.has(c.taskId));
+  save(); setUndo('已清除示例', snap); render();
+};
+
+function downloadJson(filename, obj){
+  const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+document.getElementById('btnExport').onclick = () => {
+  data.ui = { board: curBoard };
+  downloadJson('看板备份-' + localDate() + '.json', data);
+};
+const fileImport = document.getElementById('fileImport');
+document.getElementById('btnImport').onclick = () => fileImport.click();
+fileImport.onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const n = hydrate(JSON.parse(r.result));
+      if (!n) throw 0;
+      if (!confirm('导入 ' + n.tasks.length + ' 条任务并替换当前全部数据？导入前会先下载一份当前备份。')) return;
+      downloadJson('看板备份-导入前-' + localDate() + '.json', snapshot());
+      const snap = snapshot();
+      applyState(n);
+      curBoard = data.ui.board;
+      typeFilter = '';
+      document.getElementById('assigneeFilter').value = '';
+      // 导入是整份替换，绕过版本检查直接覆盖
+      putState(snapshot(), { force: true });
+      setUndo('已导入，可撤销', snap); render();
+    } catch (_) {
+      alert('文件格式不正确');
+    }
+  };
+  r.readAsText(f);
+  e.target.value = '';
+};
+
+/* 启动：拉服务端状态；空库就写初始数据（浏览器里若有旧版数据会先问要不要搬过来）。 */
+async function boot(){
+  try {
+    const response = await fetch('api/me', {cache: 'no-store'});
+    if (!response.ok) { location.replace('login'); return; }
+    const me = await response.json();
+    currentUsername = me.username;
+    isAdmin = me.isAdmin;
+    RECOVERY_KEY = 'kanban-unsaved-v1:' + location.pathname + ':' + currentUsername;
+    // Only admin may recover a draft from the previous single-user installation.
+    if (isAdmin) {
+      try {
+        const legacyKey = 'kanban-unsaved-v1:' + location.pathname;
+        const draft = localStorage.getItem(legacyKey);
+        if (draft && !localStorage.getItem(RECOVERY_KEY)) localStorage.setItem(RECOVERY_KEY, draft);
+        localStorage.removeItem(legacyKey);
+      } catch (_) {}
+    }
+  } catch (_) { setSync('err', '连接失败，请刷新重试'); return; }
+  render();   // 先按空状态渲染一次，避免白屏
+  let fresh = false;
+  try {
+    const j = await fetchState();
+    serverVersion = j.version;
+    if (j.state) {
+      const n = hydrate(j.state);
+      if (n) { applyState(n); curBoard = data.ui.board; }
+    } else {
+      fresh = true;
+    }
+    setSync('', '已连接');
+  } catch (e) {
+    setSync('err', '未连接');
+    showOfflineBanner();
+  }
+
+  let recovery = null;
+  try { recovery = localStorage.getItem(RECOVERY_KEY); } catch (_) {}
+  if (recovery) {
+    try {
+      const recovered = hydrate(JSON.parse(recovery));
+      if (recovered && confirm('检测到上次未保存的改动。是否先下载一份恢复备份？随后可通过「导入」恢复。'))
+        downloadJson('看板恢复备份-' + localDate() + '.json', recovered);
+    } catch (_) {}
+  }
+  if (fresh) {
+    // 空库：同源下若还留着旧版数据，问一下要不要搬过来
+    // （旧看板是 file:// 打开的，跨源读不到，那种情况走上面的黄条按钮）
+    const old = readLegacyLocal();
+    if (old && old !== 'blocked' && confirm('检测到浏览器里还存着旧版看板数据（' + old.tasks.length +
+        ' 条任务）。\n\n搬进新的数据库？\n\n「确定」= 导入这些任务\n「取消」= 从空白开始（旧数据仍留在浏览器里，不会丢）')) {
+      applyState(old);
+      curBoard = old.ui.board;
+    } else {
+      applyState(hydrate({
+        tasks: seedTasks(),
+        types: JSON.parse(JSON.stringify(DEFAULT_TYPES)),
+        deletedTypes: { product: [], provider: [], agent: [] },
+        chains: [],
+        ui: { board: 'product' },
+      }));
+      curBoard = 'product';
+    }
+    save();
+  }
+
+  render();
+  setInterval(pollState, 5000);
+}
+document.getElementById('btnLogout').onclick = async () => {
+  await saveChain;
+  if (unsaved) { showToast('还有未保存的改动，请先导出备份再退出'); return; }
+  try {
+    const res = await fetch('api/logout', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+    if (!res.ok) throw new Error();
+    location.assign('login');
+  } catch (_) { showToast('退出失败，请检查网络后重试'); }
+};
+window.addEventListener('beforeunload', e => { if (unsaved) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('online', () => { if (unsaved) save(); });
+boot();
+</script>
+</body>
+</html>
