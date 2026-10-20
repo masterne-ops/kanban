@@ -129,6 +129,8 @@ class AuthMixin:
                     conn.execute('UPDATE auth_user SET enabled=? WHERE username=?', (int(action == 'enable'),username))
                 if action in ('reset', 'disable'):
                     conn.execute('DELETE FROM auth_session WHERE username=?', (username,))
+                    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='capture_token'").fetchone():
+                        conn.execute('UPDATE capture_token SET revoked=1 WHERE username=?',(username,))
                 conn.execute('COMMIT')
             except Exception:
                 conn.execute('ROLLBACK')
@@ -171,6 +173,9 @@ class AuthMixin:
 
     def do_POST(self):
         path = urlsplit(self.path).path
+        from kanban_capture import PUBLIC_POST, SESSION_POST
+        if path in PUBLIC_POST:return self._capture_post(path,token=True)
+        if path in SESSION_POST:return self._capture_post(path)
         from kanban_extensions import POST_ROUTES
         if path in POST_ROUTES:
             return self._extension_post(path)

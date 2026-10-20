@@ -57,7 +57,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{
  const top=stack.at(-1);if(!top)return;
  if(e.key==='Escape'){
-  const close={mask:'btnCancel',typeMask:'btnTypeCancel',chainMask:'btnCloseChain',settingsMask:'closeSettings',captureMask:'captureClose',readmeMask:'readmeClose'}[top.id];
+  const close={mask:'btnCancel',typeMask:'btnTypeCancel',chainMask:'btnCloseChain',settingsMask:'closeSettings',captureMask:'captureClose',readmeMask:'readmeClose',personalInboxMask:'personalInboxClose'}[top.id];
   if(close){e.preventDefault();e.stopImmediatePropagation();$(close)?.click();}return;
  }
  if(e.key==='Tab'){

@@ -198,3 +198,13 @@ body.login-page { font-family:"PingFang SC","Microsoft YaHei",sans-serif; min-he
 @media(max-width:800px) { .board.list-mode { grid-template-columns:repeat(3,minmax(280px,1fr)); overflow-x:auto; padding-bottom:8px; } .list-mode .task-row { height:40px; min-height:40px; } }
 .list-mode .task-row { grid-template-columns:28px minmax(80px,1fr) 70px 20px 76px; min-width:306px; }
 .list-mode .task-row select.st { display:none; }
+
+#personalConnections { border:1px solid var(--line); border-radius:10px; padding:12px; margin:20px 0; }
+#personalConnections summary { cursor:pointer; font-weight:600; }
+.capture-token-row { display:flex; gap:12px; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid #eaecf0; }
+.capture-token-row > div { min-width:0; overflow-wrap:anywhere; }
+#captureTokenResult { padding:12px; background:var(--soft); border-radius:8px; margin-top:12px; }
+#personalInboxFeedback { margin:12px 0; overflow-wrap:anywhere; }
+#personalInboxFeedback:empty { display:none; }
+#personalItems { margin-top:12px; }
+#personalFiles { max-width:100%; }

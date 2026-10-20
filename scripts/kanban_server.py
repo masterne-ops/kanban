@@ -40,6 +40,7 @@ from urllib.parse import quote, urlsplit
 from uuid import uuid4
 from kanban_auth import AuthMixin, setup_auth
 from kanban_extensions import ExtensionMixin, GET_ROUTES
+from kanban_capture import CaptureMixin, SESSION_GET
 from kanban_numbering import migrate as migrate_numbering, allocate, metadata as numbering_metadata
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -689,7 +690,7 @@ def write_state(conn: sqlite3.Connection, state: dict) -> int:
 # HTTP 服务
 # ══════════════════════════════════════════════
 
-class KanbanHandler(ExtensionMixin, AuthMixin, BaseHTTPRequestHandler):
+class KanbanHandler(CaptureMixin, ExtensionMixin, AuthMixin, BaseHTTPRequestHandler):
     server_version = "KanbanLocal/1.0"
     protocol_version = "HTTP/1.1"
 
@@ -722,11 +723,16 @@ class KanbanHandler(ExtensionMixin, AuthMixin, BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/login":
             return self._send(200, (BASE_DIR / "workspace" / "login.html").read_bytes(), "text/html; charset=utf-8")
-        if path in ('/assets/ai.js', '/assets/ai.css', '/assets/ui.js', '/assets/ui.css', '/assets/readme.js'):
+        if path in ('/assets/ai.js', '/assets/ai.css', '/assets/ui.js', '/assets/ui.css', '/assets/readme.js', '/assets/inbox.js'):
             file = BASE_DIR / 'workspace' / 'assets' / path.rsplit('/', 1)[1]
             return self._send(200, file.read_bytes(), 'text/javascript; charset=utf-8' if path.endswith('.js') else 'text/css; charset=utf-8')
+        if path == '/api/capture/identity':
+            if self._capture_auth():return self._json(200,{'username':self.current_user['username'],'scope':'inbox:write'})
+            return
         if not self._require_auth():
             return
+        if path in SESSION_GET:
+            return self._capture_get(path)
         if path in GET_ROUTES:
             return self._extension_get(path)
         if path == "/api/me":
