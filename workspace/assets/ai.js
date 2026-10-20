@@ -2,7 +2,7 @@
 (() => {
 const $ = id => document.getElementById(id);
 const panel = $('captureMask');
-let currentContext = {}, planId = null, busy = false, opener = null, inboxOffset = 0, draftKey = '';
+let currentContext = {}, planId = null, busy = false, opener = null, inboxOffset = 0, draftKey = '', inboxRequestSeq = 0;
 const kinds = {task:'任务',branch:'支线',node:'节点',subtask:'子任务',note:'备注'};
 async function request(path, payload, options={}) {
   const response = await fetch(path, {method:payload===undefined?'GET':'POST',cache:'no-store',headers:{'Content-Type':'application/json','X-Kanban-User':currentUsername},...(payload===undefined?{}:{body:JSON.stringify(payload)}),...options});
@@ -11,7 +11,7 @@ async function request(path, payload, options={}) {
   if(!response.ok) throw new Error(result.error || '操作失败，请重试');
   return result;
 }
-function feedback(message){$('aiFeedback').textContent=message;}
+function feedback(message,tone='info'){$('aiFeedback').textContent=message;$('aiFeedback').dataset.tone=tone;}
 function context(){return {project:$('captureProject').value,task:$('captureTask').value,branch:$('captureBranch').value,node:$('captureNode').value};}
 function options(select, list, placeholder, selected='') {
   select.innerHTML=`<option value="">${esc(placeholder)}</option>`+list.map(x=>`<option value="${esc(x.id||x.key)}">${esc(x.title||x.label||'未命名')}</option>`).join('');
@@ -53,11 +53,12 @@ function close(){
 function chooseTab(name){
   $('aiSection').hidden=name!=='ai';$('inboxSection').hidden=name!=='inbox';
   $('aiTab').setAttribute('aria-selected',String(name==='ai'));$('inboxTab').setAttribute('aria-selected',String(name==='inbox'));
+  $('aiTab').tabIndex=name==='ai'?0:-1;$('inboxTab').tabIndex=name==='inbox'?0:-1;feedback('');
   $('captureTaskRow').hidden=name!=='ai';
   if(name==='inbox'){ $('captureBranchRow').hidden=true;$('captureNodeRow').hidden=true;loadInbox(); }
   else updateContext(1,{branch:$('captureBranch').value,node:$('captureNode').value});
 }
-async function run(action){if(busy)return;busy=true;panel.querySelectorAll('button,input,select,textarea').forEach(b=>b.disabled=true);try{await action();}catch(e){feedback(e.message);}finally{busy=false;panel.querySelectorAll('button,input,select,textarea').forEach(b=>b.disabled=false);}}
+async function run(action){if(busy)return;busy=true;panel.querySelectorAll('button,input,select,textarea').forEach(b=>b.disabled=true);try{await action();}catch(e){feedback(e.message,'error');}finally{busy=false;panel.querySelectorAll('button,input,select,textarea').forEach(b=>b.disabled=false);}}
 function showActions(actions){
   const render=(item,kind)=>`<li><span class="kind">${kinds[kind]}</span><strong>${esc(item.title)}</strong>${item.content?`<p>${esc(item.content)}</p>`:''}${item.due?`<p>截止：${esc(item.due)}</p>`:''}${item.owner?`<p>负责人：${esc(item.owner)}</p>`:''}${item.expected?`<p>预期：${esc(item.expected)}</p>`:''}${item.priority?`<p>优先级：${esc(item.priority)}</p>`:''}${item.branches?.length?`<ol>${item.branches.map(x=>render(x,'branch')).join('')}</ol>`:''}${item.nodes?.length?`<ol>${item.nodes.map(x=>render(x,'node')).join('')}</ol>`:''}${item.tasks?.length?`<ol>${item.tasks.map(x=>render(x,'subtask')).join('')}</ol>`:''}</li>`;
   return '<ol>'+actions.map(x=>render(x,x.kind)).join('')+'</ol>';
@@ -83,15 +84,20 @@ $('aiSaveNote').onclick=()=>run(async()=>{
   $('aiText').value='';saveDraft();planId=null;$('aiPreview').hidden=true;feedback('已保存为备注，可在此项目 Inbox 查看。');
 });
 async function loadInbox(append=false){
+  const sequence=++inboxRequestSeq;
+  if(!append)$('inboxItems').innerHTML='<p class="capture-note">正在加载项目资料…</p>';
+  $('inboxItems').setAttribute('aria-busy','true');
   if(!append)inboxOffset=0;
   $('inboxExport').href='api/inbox/export?project='+encodeURIComponent($('captureProject').value);
   try{
     const query=new URLSearchParams({project:$('captureProject').value,archived:$('inboxArchived').checked?'1':'0',offset:String(inboxOffset)});
     const result=await request('api/inbox?'+query);
+    if(sequence!==inboxRequestSeq)return;
     const html=result.items.map(item=>`<article class="inbox-item"><div class="inbox-meta"><span>${item.kind==='file'?'附件':item.kind==='link'?'链接':'备注'} · ${new Date(item.created*1000).toLocaleString()}</span><button class="btn" type="button" data-archive="${esc(item.id)}">${item.archived?'恢复':'归档'}</button></div><h3>${esc(item.title)}</h3>${item.kind==='file'?`<a href="api/inbox/file?id=${encodeURIComponent(item.id)}" download>${esc(item.filename)} · ${(item.size/1024).toFixed(1)} KB</a>`:item.kind==='link'?`<a href="${esc(item.content)}" target="_blank" rel="noopener noreferrer">打开链接</a>`:`<p>${esc(item.content)}</p>`}</article>`).join('');
     if(append)$('inboxItems').insertAdjacentHTML('beforeend',html);else $('inboxItems').innerHTML=html||'<p class="capture-note">这里还没有内容。先把资料放进来，以后慢慢整理。</p>';
     inboxOffset+=result.items.length;$('inboxMore').hidden=!result.more;
-  }catch(e){feedback(e.message);}
+  }catch(e){if(sequence===inboxRequestSeq){feedback(e.message,'error');$('inboxItems').innerHTML='<p class="capture-note">列表未能加载，请点击「刷新列表」重试。</p>';}}
+  finally{if(sequence===inboxRequestSeq)$('inboxItems').setAttribute('aria-busy','false');}
 }
 async function upload(files){
   await run(async()=>{
@@ -113,7 +119,7 @@ $('inboxAdd').onclick=()=>run(async()=>{
   $('inboxTitle').value='';$('inboxContent').value='';feedback('已保存到当前项目 Inbox。');await loadInbox();
 });
 $('inboxItems').onclick=e=>{const button=e.target.closest('[data-archive]');if(button)run(async()=>{await request('api/inbox/archive',{id:button.dataset.archive,archived:!$('inboxArchived').checked});await loadInbox();});};
-$('inboxMore').onclick=()=>loadInbox(true);$('inboxArchived').onchange=()=>loadInbox();
+$('inboxRefresh').onclick=()=>loadInbox();$('inboxMore').onclick=()=>loadInbox(true);$('inboxArchived').onchange=()=>loadInbox();
 $('captureProject').onchange=()=>{saveDraft();loadDraft();updateContext(0);if(!$('inboxSection').hidden)loadInbox();};
 $('captureTask').onchange=()=>updateContext(1);$('captureBranch').onchange=()=>updateContext(2);$('captureNode').onchange=()=>{planId=null;$('aiPreview').hidden=true;};
 $('aiTab').onclick=()=>chooseTab('ai');$('inboxTab').onclick=()=>chooseTab('inbox');$('captureClose').onclick=close;

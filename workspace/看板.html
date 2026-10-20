@@ -243,6 +243,7 @@
   .sidebar-footer { display: grid; gap: 8px; }
 </style>
 <link rel="stylesheet" href="assets/ai.css">
+<link rel="stylesheet" href="assets/ui.css">
 </head>
 <body>
 
@@ -260,23 +261,25 @@
   <div class="project-heading"><button type="button" class="btn project-toggle" id="toggleProjects" aria-expanded="false" aria-controls="projectSidebar">项目</button><h1 id="currentProjectTitle">全部任务</h1></div>
   <div class="toolbar">
     <span class="sync" id="sync"><span class="dot"></span><span id="syncText">连接中…</span></span>
-    <select id="typeFilter" aria-label="按标签筛选"><option value="">全部标签</option></select>
-    <select id="assigneeFilter" aria-label="按负责人筛选"><option value="">全部负责人</option></select>
+
     <button type="button" class="btn" id="btnAiCapture">AI 记录</button>
     <button type="button" class="btn" id="btnProjectInbox">Inbox</button>
     <button type="button" class="btn primary" id="btnAdd">＋ 新增任务</button>
     <button type="button" class="btn" id="btnClearExamples" hidden>清除示例</button>
     <button type="button" class="btn" id="btnUndo" hidden>撤销</button>
+    <details class="utility-menu" id="utilityMenu"><summary>更多</summary><div>
     <button type="button" class="btn" id="btnExport">导出</button>
     <button type="button" class="btn" id="btnImport">导入</button>
     <button type="button" class="btn" id="btnLogout">退出登录</button>
+    </div></details>
     <input type="file" id="fileImport" accept=".json,application/json" hidden>
   </div>
 </header>
 
-<div class="types" id="types"></div>
+<div class="filter-bar"><div class="types" id="types"></div><div class="filter-selects">    <select id="typeFilter" aria-label="按标签筛选"><option value="">全部标签</option></select>
+    <select id="assigneeFilter" aria-label="按负责人筛选"><option value="">全部负责人</option></select></div></div>
 <div class="board" id="board"></div>
-<details class="hint"><summary>使用说明与数据保存</summary><p>点标签片或顶部下拉筛选（「全部」清除筛选）。点末尾「＋ 标签」可手动新增，鼠标放到标签片上出现 × 可删除（标签下若有任务，任务会保留、只去掉该标签）。「全部」视图下新增时可选择所属项目；删除标签会从所有项目移除。项目导航底部「＋ 新增项目」可新增项目，项目名称旁的 × 可删除；删除项目后任务会变成「未分类」，只在「全部」视图显示。卡片上的「拆解」用来把复杂任务拆成支线 → 节点 → 任务。项目从 #0 开始编号，每个项目的任务从 #0 独立编号；删除后不回收编号。电脑可拖拽卡片换列，手机可用卡片上的状态下拉。弹窗 Esc 关闭、回车保存。数据保存在看板服务器数据库（右上角显示保存状态），多个窗口会自动同步；导入会先下载当前备份。</p></details>
+<details class="hint"><summary>使用说明与数据保存</summary><p>点标签片或顶部下拉筛选（「全部」清除筛选）。点末尾「＋ 标签」可手动新增，鼠标放到标签片上出现 × 可删除（标签下若有任务，任务会保留、只去掉该标签）。「全部」视图下新增时可选择所属项目；删除标签会从所有项目移除。项目导航底部「＋ 新增项目」可新增项目，项目名称旁的 × 可删除；删除项目后任务会变成「未分类」，只在「全部」视图显示。卡片上的「拆解」用来把复杂任务拆成支线 → 节点 → 任务。项目从 #0 开始编号，每个项目的任务从 #0 独立编号；删除后不回收编号。电脑可拖拽卡片换列，手机可用卡片上的状态下拉。弹窗 Esc 关闭，任务编辑可按 Ctrl/Cmd+Enter 保存。数据保存在看板服务器数据库（右上角显示保存状态），多个窗口会自动同步；导入会先下载当前备份。</p></details>
 
 </main>
 </div>
@@ -285,7 +288,12 @@
   <section class="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
     <div class="settings-head"><h2 id="settingsTitle">设置</h2><button type="button" class="btn" id="closeSettings">完成</button></div>
     <p class="settings-note" id="accountIdentity"></p>
-    <section id="accountManagement" hidden>
+    <div class="settings-nav" id="settingsNav" role="tablist" aria-label="设置分类">
+      <button type="button" class="btn" id="settingsWorkspaceTab" data-settings-tab="workspace" role="tab" aria-selected="true" aria-controls="settingsWorkspace">项目与标签</button>
+      <button type="button" class="btn" id="settingsAccountsTab" data-settings-tab="accounts" role="tab" aria-selected="false" aria-controls="accountManagement" hidden>账号</button>
+      <button type="button" class="btn" id="settingsAiTab" data-settings-tab="ai" role="tab" aria-selected="false" aria-controls="deepseekSettings" hidden>AI 配置</button>
+    </div>
+    <section id="accountManagement" role="tabpanel" aria-labelledby="settingsAccountsTab" hidden>
       <h3>账号管理</h3><p class="settings-note">由你分配账号。每个账号拥有独立的项目、任务和标签。</p>
       <form id="createAccount" class="account-create">
         <label for="newUsername">用户名</label><input id="newUsername" required minlength="3" maxlength="40" pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{2,39}" autocomplete="off" placeholder="3–40位英文或数字等">
@@ -295,18 +303,18 @@
       <p id="accountFeedback" class="settings-note" role="status"></p>
       <div id="accountList"></div>
     </section>
-    <section id="deepseekSettings" hidden><h3>AI 设置</h3><p class="settings-note">DeepSeek 由服务器调用，供各账号使用。整理文字时会发送所选项目和层级的上下文；Inbox 附件不会自动发送。</p><p id="deepseekStatus" class="settings-note" role="status"></p>
+    <section id="deepseekSettings" role="tabpanel" aria-labelledby="settingsAiTab" hidden><h3>AI 设置</h3><p class="settings-note">DeepSeek 由服务器调用，供各账号使用。整理文字时会发送所选项目和层级的上下文；Inbox 附件不会自动发送。</p><p id="deepseekStatus" class="settings-note" role="status"></p>
       <form id="deepseekForm"><label for="deepseekModel">模型</label><select id="deepseekModel"><option value="deepseek-flash">DeepSeek Flash</option><option value="deepseek-v4-pro">DeepSeek V4 Pro</option></select><label for="deepseekKey">DeepSeek API Key</label><input id="deepseekKey" type="password" autocomplete="new-password" maxlength="256" required placeholder="仅保存到服务器，不会回显"><div class="capture-actions"><button class="btn" type="submit">保存 AI 配置</button></div></form></section>
-    <h3>项目名称</h3><p class="settings-note">修改名称后，项目中的任务保持不变。</p>
+    <section id="settingsWorkspace" role="tabpanel" aria-labelledby="settingsWorkspaceTab"><h3>项目名称</h3><p class="settings-note">修改名称后，项目中的任务保持不变。</p>
     <div id="projectSettings"></div>
     <h3>标签名称</h3><p class="settings-note">同名标签统一管理，修改后会同步更新所有项目和任务上的标签。</p>
     <div id="labelSettings"></div>
-    <p id="settingsFeedback" class="settings-note" role="status" style="margin-top:16px"></p>
+    <p id="settingsFeedback" class="settings-note" role="status" style="margin-top:16px"></p></section>
   </section>
 </div>
 <div class="mask" id="mask">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-    <h3 id="modalTitle">新增任务</h3>
+    <h2 id="modalTitle">新增任务</h2>
     <label>标题 *</label>
     <input id="fTitle" placeholder="一个具体的、可执行的任务，例如：盘点杭州低转化城市并输出攻坚名单">
     <label>说明</label>
@@ -352,7 +360,7 @@
 
 <div class="mask" id="typeMask">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="typeModalTitle">
-    <h3 id="typeModalTitle">新增标签</h3>
+    <h2 id="typeModalTitle">新增标签</h2>
     <label>标签名称 *</label>
     <input id="tName" placeholder="例如：攻坚客户">
     <div id="tBoardRow">
@@ -370,7 +378,7 @@
   <div class="modal chain-modal" role="dialog" aria-modal="true" aria-labelledby="chainTitle">
     <div class="chain-head">
       <div>
-        <h3 id="chainTitle">任务链拆解</h3>
+        <h2 id="chainTitle">任务链拆解</h2>
         <div class="chain-sub" id="chainSub"></div>
       </div>
       <div class="chain-actions">
@@ -410,13 +418,13 @@
     <div class="capture-preview" id="aiPreview" hidden><h3>整理预览</h3><p class="capture-note" id="aiSummary"></p><div id="aiActions"></div><div class="capture-actions"><button class="btn primary" type="button" id="aiApply" data-busy>确认写入</button></div></div>
   </section>
   <section id="inboxSection" role="tabpanel" aria-labelledby="inboxTab" hidden>
-    <p class="capture-note">先把资料放进项目里。文件、图片、链接和备注只保存在你的工作空间，本轮不会自动分析或抓取网页。</p>
+    <p class="capture-note">把文件、图片、链接和备注留在项目里，方便以后整理。这些资料不会自动发送给 AI。</p>
     <label class="capture-drop" id="inboxDrop" for="inboxFiles">选择或拖入文件 / 图片<br>单个文件最多25MB，也可在这里粘贴截图<input type="file" id="inboxFiles" multiple></label>
     <label for="inboxKind">添加内容</label><select id="inboxKind"><option value="link">链接</option><option value="note">备注</option></select>
     <label for="inboxTitle">标题（选填）</label><input id="inboxTitle" maxlength="200" placeholder="方便以后找到这份资料">
     <label for="inboxContent">链接或备注正文</label><textarea id="inboxContent" maxlength="20000" placeholder="粘贴完整链接，或写下需要保留的内容"></textarea>
     <div class="capture-actions"><button class="btn" type="button" id="inboxAdd" data-busy>保存到 Inbox</button></div>
-    <p class="capture-note"><a id="inboxExport" href="#" download>导出当前项目 Inbox（含附件）</a></p>
+    <div class="capture-actions"><button class="btn" type="button" id="inboxRefresh">刷新列表</button><a id="inboxExport" href="#" download>导出当前项目 Inbox（含附件）</a></div>
     <label><input type="checkbox" id="inboxArchived" style="width:auto"> 查看已归档内容</label><div id="inboxItems"></div><button class="btn" type="button" id="inboxMore" hidden>加载更多</button>
   </section>
   <p class="capture-note" id="aiFeedback" role="status" aria-live="polite"></p>
@@ -1140,7 +1148,7 @@ function render(){
       <h2>${col.label}<span class="count">${items.length}</span></h2>
       ${items.map(t => `
         <div class="card ${boardClass(t.board)}" draggable="true" data-id="${esc(t.id)}">
-          <div class="title">${esc(t.title)}</div>
+          <button type="button" class="title" data-act="edit">${esc(t.title)}</button>
           ${t.desc ? `<div class="desc">${esc(t.desc)}</div>` : ''}
           <div class="meta">
             ${Number.isInteger(t.no) ? `<span class="chip no">#${t.no}</span>` : ''}
@@ -1154,11 +1162,11 @@ function render(){
           </div>
           <div class="ops">
             <select class="st" data-act="status" aria-label="状态">${COLS.map(c => `<option value="${c.key}" ${t.status === c.key ? 'selected' : ''}>${c.label}</option>`).join('')}</select>
-            <a data-act="chain">拆解</a>
-            <a data-act="edit">编辑</a>
-            <a data-act="del" class="del">删除</a>
+            <button type="button" data-act="chain">拆解</button>
+            <button type="button" data-act="edit">编辑</button>
+            <button type="button" data-act="del" class="del">删除</button>
           </div>
-        </div>`).join('') || '<div class="empty">暂无任务</div>'}
+        </div>`).join('') || `<div class="empty">${(typeFilter || assigneeNow) ? '没有符合筛选的任务' : col.key === 'todo' ? '还没有待办任务，可从上方新增或用 AI 记录' : col.key === 'doing' ? '开始处理任务后，将它移到这里' : '完成的任务会显示在这里'}</div>`}
     </div>`;
   }).join('');
 
@@ -1684,12 +1692,12 @@ document.addEventListener('keydown', e => {
   }
   if (typeMask.classList.contains('show')) {
     if (e.key === 'Escape') { e.preventDefault(); closeTypeModal(); }
-    if (e.key === 'Enter') { e.preventDefault(); saveType(); }
+    if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); saveType(); }
     return;
   }
   if (!mask.classList.contains('show')) return;
   if (e.key === 'Escape') { e.preventDefault(); closeModal(); }
-  if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); saveTask(); }
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveTask(); }
 });
 document.getElementById('tabs').addEventListener('click', e => {
   if (e.target.closest('#btnAddBoard')) { addBoard(); return; }
@@ -1834,5 +1842,6 @@ window.addEventListener('online', () => { if (unsaved) save(); });
 boot();
 </script>
 <script src="assets/ai.js"></script>
+<script src="assets/ui.js"></script>
 </body>
 </html>

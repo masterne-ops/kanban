@@ -698,11 +698,11 @@ class KanbanHandler(ExtensionMixin, AuthMixin, BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/login":
             return self._send(200, (BASE_DIR / "workspace" / "login.html").read_bytes(), "text/html; charset=utf-8")
+        if path in ('/assets/ai.js', '/assets/ai.css', '/assets/ui.js', '/assets/ui.css'):
+            file = BASE_DIR / 'workspace' / 'assets' / path.rsplit('/', 1)[1]
+            return self._send(200, file.read_bytes(), 'text/javascript; charset=utf-8' if path.endswith('.js') else 'text/css; charset=utf-8')
         if not self._require_auth():
             return
-        if path in ('/assets/ai.js', '/assets/ai.css'):
-            file = BASE_DIR / 'workspace' / path.rsplit('/', 1)[1]
-            return self._send(200, file.read_bytes(), 'text/javascript; charset=utf-8' if path.endswith('.js') else 'text/css; charset=utf-8')
         if path in GET_ROUTES:
             return self._extension_get(path)
         if path == "/api/me":
