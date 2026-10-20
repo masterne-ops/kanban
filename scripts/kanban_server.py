@@ -39,6 +39,7 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 from uuid import uuid4
 from kanban_auth import AuthMixin, setup_auth
+from kanban_extensions import ExtensionMixin, GET_ROUTES
 from kanban_numbering import migrate as migrate_numbering, allocate, metadata as numbering_metadata
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -77,15 +78,19 @@ def connect(db_path: Path) -> sqlite3.Connection:
 
 @contextmanager
 def tx(conn: sqlite3.Connection):
-    """显式事务（连接是 autocommit 模式）。"""
-    conn.execute("BEGIN IMMEDIATE")
+    nested = conn.in_transaction
+    conn.execute('SAVEPOINT state_write' if nested else 'BEGIN IMMEDIATE')
     try:
         yield conn
     except Exception:
-        conn.execute("ROLLBACK")
+        if nested:
+            conn.execute('ROLLBACK TO state_write')
+            conn.execute('RELEASE state_write')
+        else:
+            conn.execute('ROLLBACK')
         raise
     else:
-        conn.execute("COMMIT")
+        conn.execute('RELEASE state_write' if nested else 'COMMIT')
 
 
 def ensure_hidden_board(conn: sqlite3.Connection) -> None:
@@ -660,7 +665,7 @@ def write_state(conn: sqlite3.Connection, state: dict) -> int:
 # HTTP 服务
 # ══════════════════════════════════════════════
 
-class KanbanHandler(AuthMixin, BaseHTTPRequestHandler):
+class KanbanHandler(ExtensionMixin, AuthMixin, BaseHTTPRequestHandler):
     server_version = "KanbanLocal/1.0"
     protocol_version = "HTTP/1.1"
 
@@ -695,6 +700,11 @@ class KanbanHandler(AuthMixin, BaseHTTPRequestHandler):
             return self._send(200, (BASE_DIR / "workspace" / "login.html").read_bytes(), "text/html; charset=utf-8")
         if not self._require_auth():
             return
+        if path in ('/assets/ai.js', '/assets/ai.css'):
+            file = BASE_DIR / 'workspace' / path.rsplit('/', 1)[1]
+            return self._send(200, file.read_bytes(), 'text/javascript; charset=utf-8' if path.endswith('.js') else 'text/css; charset=utf-8')
+        if path in GET_ROUTES:
+            return self._extension_get(path)
         if path == "/api/me":
             return self._json(200, {"username": self.current_user['username'], "isAdmin": bool(self.current_user['is_admin'])})
         if path == "/api/accounts":

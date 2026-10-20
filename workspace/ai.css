@@ -1,0 +1,30 @@
+[hidden] { display:none !important; }
+.capture-mask { z-index: 30; }
+.capture-modal { width: 760px; padding: 24px; }
+.capture-head { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:20px; }
+.capture-head h2 { font-size:22px; }
+.capture-tabs { display:flex; gap:8px; margin-bottom:20px; }
+.capture-tabs button { min-height:40px; }
+.capture-tabs button[aria-selected="true"] { background:#eaf1ff; color:#175cd3; border-color:#84adff; }
+.capture-context { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-bottom:16px; }
+.capture-context label { margin:0; }
+.capture-modal textarea { min-height:150px; line-height:1.7; }
+.capture-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+.capture-actions .btn { min-height:40px; }
+.capture-note { color:#475467; font-size:13px; line-height:1.7; margin:12px 0; }
+.capture-preview { border-top:1px solid #d0d5dd; margin-top:24px; padding-top:20px; }
+.capture-preview h3 { font-size:17px; }
+.capture-preview ol { padding-left:24px; }
+.capture-preview li { padding:8px 0; font-size:14px; overflow-wrap:anywhere; }
+.capture-preview .kind { color:#175cd3; font-size:12px; margin-right:8px; }
+.capture-preview p { color:#475467; font-size:13px; white-space:pre-wrap; }
+.capture-drop { border:1px dashed #98a2b3; padding:24px 16px; border-radius:8px; text-align:center; cursor:pointer; line-height:1.7; }
+.capture-drop.dragging { background:#eaf1ff; border-color:#1f6feb; }
+.inbox-item { padding:16px 0; border-top:1px solid #eaecf0; }
+.inbox-item h3 { font-size:15px; margin:4px 0; overflow-wrap:anywhere; }
+.inbox-item p { font-size:13px; color:#475467; white-space:pre-wrap; overflow-wrap:anywhere; max-height:220px; overflow:auto; }
+.inbox-meta { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; color:#667085; }
+.inbox-item a { color:#175cd3; text-underline-offset:3px; overflow-wrap:anywhere; }
+#aiFeedback { white-space:pre-wrap; }
+#deepseekForm { margin:16px 0 24px; }
+@media(max-width:800px) { .capture-modal { padding:20px 16px; } .capture-context { grid-template-columns:1fr; } .branch-head { flex-wrap:wrap; } .branch-head input { flex-basis:100%; } }

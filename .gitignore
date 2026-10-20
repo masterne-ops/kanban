@@ -11,3 +11,7 @@ backups/
 config.ini
 .env.*
 docs/*.png
+
+/uploads/
+**/uploads/
+deepseek-config.json

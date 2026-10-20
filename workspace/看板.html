@@ -242,6 +242,7 @@
   .rename-row .btn { flex-shrink: 0; min-height: 38px; }
   .sidebar-footer { display: grid; gap: 8px; }
 </style>
+<link rel="stylesheet" href="assets/ai.css">
 </head>
 <body>
 
@@ -261,6 +262,8 @@
     <span class="sync" id="sync"><span class="dot"></span><span id="syncText">连接中…</span></span>
     <select id="typeFilter" aria-label="按标签筛选"><option value="">全部标签</option></select>
     <select id="assigneeFilter" aria-label="按负责人筛选"><option value="">全部负责人</option></select>
+    <button type="button" class="btn" id="btnAiCapture">AI 记录</button>
+    <button type="button" class="btn" id="btnProjectInbox">Inbox</button>
     <button type="button" class="btn primary" id="btnAdd">＋ 新增任务</button>
     <button type="button" class="btn" id="btnClearExamples" hidden>清除示例</button>
     <button type="button" class="btn" id="btnUndo" hidden>撤销</button>
@@ -292,6 +295,8 @@
       <p id="accountFeedback" class="settings-note" role="status"></p>
       <div id="accountList"></div>
     </section>
+    <section id="deepseekSettings" hidden><h3>AI 设置</h3><p class="settings-note">DeepSeek 由服务器调用，供各账号使用。整理文字时会发送所选项目和层级的上下文；Inbox 附件不会自动发送。</p><p id="deepseekStatus" class="settings-note" role="status"></p>
+      <form id="deepseekForm"><label for="deepseekModel">模型</label><select id="deepseekModel"><option value="deepseek-flash">DeepSeek Flash</option><option value="deepseek-v4-pro">DeepSeek V4 Pro</option></select><label for="deepseekKey">DeepSeek API Key</label><input id="deepseekKey" type="password" autocomplete="new-password" maxlength="256" required placeholder="仅保存到服务器，不会回显"><div class="capture-actions"><button class="btn" type="submit">保存 AI 配置</button></div></form></section>
     <h3>项目名称</h3><p class="settings-note">修改名称后，项目中的任务保持不变。</p>
     <div id="projectSettings"></div>
     <h3>标签名称</h3><p class="settings-note">同名标签统一管理，修改后会同步更新所有项目和任务上的标签。</p>
@@ -373,6 +378,7 @@
           <button type="button" data-view="list" class="active">列表</button>
           <button type="button" data-view="graph">图形</button>
         </div>
+        <button type="button" class="btn" id="btnChainAi">AI 记录</button>
         <button type="button" class="btn primary" id="btnAddBranch">＋ 支线</button>
         <button type="button" class="btn" id="btnCloseChain">关闭</button>
       </div>
@@ -386,6 +392,35 @@
   <span id="toastMsg"></span>
   <button type="button" class="btn" id="btnToastUndo">撤销</button>
 </div>
+
+
+<div class="mask capture-mask" id="captureMask"><section class="modal capture-modal" role="dialog" aria-modal="true" aria-labelledby="captureTitle">
+  <div class="capture-head"><h2 id="captureTitle">项目记录</h2><button type="button" class="btn" id="captureClose">关闭</button></div>
+  <div class="capture-tabs" role="tablist" aria-label="记录方式"><button type="button" class="btn" id="aiTab" role="tab" aria-selected="true" aria-controls="aiSection">AI 整理</button><button type="button" class="btn" id="inboxTab" role="tab" aria-selected="false" aria-controls="inboxSection">Inbox</button></div>
+  <div class="capture-context">
+    <label for="captureProject">项目<select id="captureProject"></select></label>
+    <label id="captureTaskRow" for="captureTask">所在任务<select id="captureTask"></select></label>
+    <label id="captureBranchRow" for="captureBranch">所在支线<select id="captureBranch"></select></label>
+    <label id="captureNodeRow" for="captureNode">所在节点<select id="captureNode"></select></label>
+  </div>
+  <section id="aiSection" role="tabpanel" aria-labelledby="aiTab">
+    <label for="aiText">把想法、计划或需要记录的事情写下来</label><textarea id="aiText" maxlength="20000" placeholder="例如：这个月先调研客户需求，再安排产品测试。测试分安装体验和稳定性两条支线，各自列出检查节点。另记一下：客户更关注交付时间。"></textarea>
+    <p class="capture-note">AI 会结合所选层级整理为任务、支线、节点、子任务或备注。先预览，确认后写入；只想记下来，也可以直接存备注。</p>
+    <div class="capture-actions"><button class="btn primary" type="button" id="aiOrganize" data-busy>AI 整理</button><button class="btn" type="button" id="aiSaveNote" data-busy>仅存备注</button></div>
+    <div class="capture-preview" id="aiPreview" hidden><h3>整理预览</h3><p class="capture-note" id="aiSummary"></p><div id="aiActions"></div><div class="capture-actions"><button class="btn primary" type="button" id="aiApply" data-busy>确认写入</button></div></div>
+  </section>
+  <section id="inboxSection" role="tabpanel" aria-labelledby="inboxTab" hidden>
+    <p class="capture-note">先把资料放进项目里。文件、图片、链接和备注只保存在你的工作空间，本轮不会自动分析或抓取网页。</p>
+    <label class="capture-drop" id="inboxDrop" for="inboxFiles">选择或拖入文件 / 图片<br>单个文件最多25MB，也可在这里粘贴截图<input type="file" id="inboxFiles" multiple></label>
+    <label for="inboxKind">添加内容</label><select id="inboxKind"><option value="link">链接</option><option value="note">备注</option></select>
+    <label for="inboxTitle">标题（选填）</label><input id="inboxTitle" maxlength="200" placeholder="方便以后找到这份资料">
+    <label for="inboxContent">链接或备注正文</label><textarea id="inboxContent" maxlength="20000" placeholder="粘贴完整链接，或写下需要保留的内容"></textarea>
+    <div class="capture-actions"><button class="btn" type="button" id="inboxAdd" data-busy>保存到 Inbox</button></div>
+    <p class="capture-note"><a id="inboxExport" href="#" download>导出当前项目 Inbox（含附件）</a></p>
+    <label><input type="checkbox" id="inboxArchived" style="width:auto"> 查看已归档内容</label><div id="inboxItems"></div><button class="btn" type="button" id="inboxMore" hidden>加载更多</button>
+  </section>
+  <p class="capture-note" id="aiFeedback" role="status" aria-live="polite"></p>
+</section></div>
 
 <script>
 const STORAGE_KEY = 'soaa-kanban-v2';
@@ -740,7 +775,7 @@ function save(){
 
 /* 轮询：别的窗口/设备改了，这边自动跟上 */
 async function pollState(){
-  if (document.getElementById('settingsMask').classList.contains('show') || unsaved || document.hidden || inflight > 0 || mask.classList.contains('show') || chainMask.classList.contains('show')) return;
+  if (document.getElementById('captureMask').classList.contains('show') || document.getElementById('settingsMask').classList.contains('show') || unsaved || document.hidden || inflight > 0 || mask.classList.contains('show') || chainMask.classList.contains('show')) return;
   try {
     const j = await fetchState();
     if (j.version === serverVersion) return;
@@ -1239,6 +1274,7 @@ function renderChain(){
       <div class="branch-head">
         <input data-field="title" value="${esc(b.title)}" placeholder="支线 ${bi+1} 名称（例如：假设 A —— 客户根本没有需求）">
         <select data-field="status">${BRANCH_STATUS.map(s => `<option value="${s.key}" ${b.status === s.key ? 'selected' : ''}>${s.label}</option>`).join('')}</select>
+        <button type="button" class="btn" data-ai-context="branch">AI 记录</button>
         <button type="button" class="link-del" data-del="branch">删除支线</button>
       </div>
       <div>${(b.nodes || []).map((n, ni) => chainNodeHtml(n, ni)).join('')}</div>
@@ -1333,6 +1369,7 @@ function chainNodeHtml(n, ni){
   return `<div class="node" data-node="${esc(n.id)}">
     <div class="node-head">
       <input data-field="title" value="${esc(n.title)}" placeholder="节点 ${ni+1} 名称（可留空）">
+      <button type="button" class="btn" data-ai-context="node">AI 记录</button>
       <button type="button" class="link-del" data-del="node">删除节点</button>
     </div>
     <div class="ctasks">
@@ -1796,5 +1833,6 @@ window.addEventListener('beforeunload', e => { if (unsaved) { e.preventDefault()
 window.addEventListener('online', () => { if (unsaved) save(); });
 boot();
 </script>
+<script src="assets/ai.js"></script>
 </body>
 </html>

@@ -171,6 +171,9 @@ class AuthMixin:
 
     def do_POST(self):
         path = urlsplit(self.path).path
+        from kanban_extensions import POST_ROUTES
+        if path in POST_ROUTES:
+            return self._extension_post(path)
         if path == '/api/accounts':
             if not self._require_auth():
                 self.close_connection = True
