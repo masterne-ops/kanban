@@ -57,7 +57,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{
  const top=stack.at(-1);if(!top)return;
  if(e.key==='Escape'){
-  const close={mask:'btnCancel',typeMask:'btnTypeCancel',chainMask:'btnCloseChain',settingsMask:'closeSettings',captureMask:'captureClose'}[top.id];
+  const close={mask:'btnCancel',typeMask:'btnTypeCancel',chainMask:'btnCloseChain',settingsMask:'closeSettings',captureMask:'captureClose',readmeMask:'readmeClose'}[top.id];
   if(close){e.preventDefault();e.stopImmediatePropagation();$(close)?.click();}return;
  }
  if(e.key==='Tab'){
@@ -69,7 +69,7 @@ document.addEventListener('keydown',e=>{
 new MutationObserver(syncDialogs).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class']});
 function settingsTab(name){
  const admin=typeof isAdmin!=='undefined'&&isAdmin;
- $('settingsAccountsTab').hidden=!admin;$('settingsAiTab').hidden=!admin;
+ $('settingsAccountsTab').hidden=!admin;$('settingsAiTab').hidden=true;
  if(!admin&&name!=='workspace')name='workspace';
  $('settingsWorkspace').hidden=name!=='workspace';
  $('accountManagement').hidden=name!=='accounts';

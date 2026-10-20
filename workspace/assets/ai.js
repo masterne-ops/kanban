@@ -51,7 +51,10 @@ function close(){
   opener?.focus();
 }
 function chooseTab(name){
-  $('aiSection').hidden=name!=='ai';$('inboxSection').hidden=name!=='inbox';
+  name='inbox';
+  $('aiTab').hidden=true;
+  $('captureTitle').textContent='项目 Inbox';
+  $('aiSection').hidden=true;$('inboxSection').hidden=name!=='inbox';
   $('aiTab').setAttribute('aria-selected',String(name==='ai'));$('inboxTab').setAttribute('aria-selected',String(name==='inbox'));
   $('aiTab').tabIndex=name==='ai'?0:-1;$('inboxTab').tabIndex=name==='inbox'?0:-1;feedback('');
   $('captureTaskRow').hidden=name!=='ai';
@@ -131,7 +134,7 @@ panel.addEventListener('keydown',e=>{
 $('btnAiCapture').onclick=()=>open('ai');$('btnProjectInbox').onclick=()=>open('inbox');$('btnChainAi').onclick=()=>open('ai');
 chainBody.addEventListener('click',e=>{const button=e.target.closest('[data-ai-context]');if(button)open('ai',{task:chainTaskId,branch:button.closest('[data-branch]')?.dataset.branch,node:button.closest('[data-node]')?.dataset.node});});
 const originalOpenSettings=$('btnSettings').onclick;
-$('btnSettings').onclick=()=>{originalOpenSettings();$('deepseekSettings').hidden=!isAdmin;loadConfig();};
+$('btnSettings').onclick=()=>{originalOpenSettings();$('deepseekSettings').hidden=true;};
 async function loadConfig(){try{const result=await request('api/ai/config');$('deepseekStatus').textContent=result.configured?'已配置（密钥不会显示）':'尚未配置 DeepSeek Key';$('deepseekModel').value=result.model;}catch(e){$('deepseekStatus').textContent=e.message;}}
 $('deepseekForm').onsubmit=async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{await request('api/ai/config',{key:$('deepseekKey').value.trim(),model:$('deepseekModel').value});$('deepseekKey').value='';await loadConfig();}catch(error){$('deepseekStatus').textContent=error.message;}finally{button.disabled=false;}};
 })();

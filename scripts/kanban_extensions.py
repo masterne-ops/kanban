@@ -17,14 +17,15 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 from datetime import datetime, timezone, timedelta
 
-POST_ROUTES = {'/api/ai/config','/api/ai/plan','/api/ai/apply','/api/inbox/add','/api/inbox/upload','/api/inbox/archive'}
-GET_ROUTES = {'/api/ai/config','/api/inbox','/api/inbox/file','/api/inbox/export'}
+POST_ROUTES = {'/api/project/readme','/api/ai/config','/api/ai/plan','/api/ai/apply','/api/inbox/add','/api/inbox/upload','/api/inbox/archive'}
+GET_ROUTES = {'/api/project/readme','/api/ai/config','/api/inbox','/api/inbox/file','/api/inbox/export'}
 MAX_FILE = 25 * 1024 * 1024
 
 class InputError(ValueError): pass
 
 def setup(conn):
     conn.executescript('''
+      CREATE TABLE IF NOT EXISTS project_readme(project TEXT PRIMARY KEY, content TEXT NOT NULL DEFAULT '', version INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS project_inbox (
         id TEXT PRIMARY KEY, project TEXT NOT NULL, kind TEXT NOT NULL,
         title TEXT NOT NULL, content TEXT NOT NULL DEFAULT '', context TEXT NOT NULL DEFAULT '{}',
@@ -145,6 +146,7 @@ class ExtensionMixin:
 
     def _extension_get(self,path):
         try:
+            if path.startswith('/api/ai/') and os.environ.get('KANBAN_AI_ENABLED')!='1':return self._json(410,{'error':'AI 功能已暂停'})
             if path=='/api/ai/config':
                 cfg=self._ai_config()
                 return self._json(200,{'configured':bool(cfg['key']),'model':cfg['model'],'isAdmin':bool(self.current_user['is_admin'])})
@@ -162,6 +164,9 @@ class ExtensionMixin:
                     return self._send(200,file.read_bytes(),'application/octet-stream',{'Content-Disposition':"attachment; filename*=UTF-8''"+quote(item['filename']),'Content-Security-Policy':"sandbox; default-src 'none'"})
                 project=query.get('project',[''])[0]
                 context_for(state,{'project':project})
+                if path=='/api/project/readme':
+                    row=conn.execute('SELECT content,version FROM project_readme WHERE project=?',(project,)).fetchone()
+                    return self._json(200,dict(row) if row else {'content':'','version':0})
                 archived=int(query.get('archived',['0'])[0]=='1')
                 offset=max(0,int(query.get('offset',['0'])[0]))
                 rows=conn.execute('SELECT id,kind,title,content,context,filename,size,created,archived FROM project_inbox WHERE project=? AND archived=? ORDER BY created DESC,id DESC LIMIT 101 OFFSET ?',(project,archived,offset)).fetchall()
@@ -176,8 +181,10 @@ class ExtensionMixin:
             ctx,_=context_for(state,{'project':project})
             rows=[dict(r) for r in conn.execute('SELECT * FROM project_inbox WHERE project=? ORDER BY created,id',(project,))]
             root=self._ext_path(conn)
+            readme=conn.execute('SELECT content FROM project_readme WHERE project=?',(project,)).fetchone()
         with tempfile.TemporaryFile() as archive:
             with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED) as z:
+                z.writestr('README.md',readme[0] if readme else '')
                 z.writestr('manifest.json',json.dumps({'project':ctx['project'],'items':rows},ensure_ascii=False,indent=2))
                 for row in rows:
                     if row['kind']=='file':z.write(root/'uploads'/row['id'],'files/'+row['id']+'_'+row['filename'])
@@ -196,6 +203,8 @@ class ExtensionMixin:
         if self.headers.get('X-Kanban-User')!=self.current_user['username']:
             self.close_connection=True;return self._json(401,{'error':'登录账号已改变，请刷新页面'})
         try:
+            if path.startswith('/api/ai/') and os.environ.get('KANBAN_AI_ENABLED')!='1':
+                self.close_connection=True;return self._json(410,{'error':'AI 功能已暂停'})
             if path=='/api/inbox/upload': return self._upload_inbox()
             payload=self._read_json()
             if payload is None:return
@@ -225,6 +234,16 @@ class ExtensionMixin:
                 from kanban_server import read_state,write_state
                 conn=self._ext_db();version,state=read_state(conn)
                 if not state:raise InputError('请先创建项目')
+                if path=='/api/project/readme':
+                    project=str(payload.get('project',''))
+                    context_for(state,{'project':project})
+                    content=payload.get('content','')
+                    if not isinstance(content,str) or len(content)>100000:raise InputError('README 内容不能超过100000字')
+                    row=conn.execute('SELECT version,content FROM project_readme WHERE project=?',(project,)).fetchone()
+                    current=row['version'] if row else 0
+                    if payload.get('version')!=current:return self._json(409,{'error':'README 已在其他窗口更新，请先保存本地草稿，再重新载入。'})
+                    conn.execute('INSERT INTO project_readme VALUES(?,?,?) ON CONFLICT(project) DO UPDATE SET content=excluded.content,version=excluded.version',(project,content,current+1))
+                    return self._json(200,{'version':current+1})
                 if path=='/api/ai/apply':
                     row=conn.execute('SELECT * FROM ai_plan WHERE id=?',(str(payload.get('id','')),)).fetchone()
                     if not row: return self._json(404,{'error':'整理结果不存在'})

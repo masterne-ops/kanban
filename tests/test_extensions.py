@@ -1,3 +1,4 @@
+import os
 import http.client
 import io
 import zipfile
@@ -9,7 +10,10 @@ import kanban_server as app
 from kanban_extensions import validate_plan, InputError
 
 class ExtensionsTest(unittest.TestCase):
-    setUp=fixture.ServerTest.setUp
+    def setUp(self):
+        self.ai_enabled=patch.dict(os.environ,{"KANBAN_AI_ENABLED":"1"});self.ai_enabled.start()
+        self.addCleanup(self.ai_enabled.stop)
+        fixture.ServerTest.setUp(self)
     tearDown=fixture.ServerTest.tearDown
     request=fixture.ServerTest.request
     login=fixture.ServerTest.login
@@ -91,5 +95,18 @@ class ExtensionsTest(unittest.TestCase):
         config=json.loads(self.request('GET','/api/ai/config')[2])
         self.assertNotIn('key',config)
         self.assertNotIn('test-key',json.dumps(config))
+
+    def test_project_readme(self):
+        self.prepare()
+        path='/api/project/readme'
+        self.assertEqual(json.loads(self.request('GET',path+'?project=p')[2]),{'content':'','version':0})
+        content='# Project\n  Indented note\n'
+        self.assertEqual(self.request('POST',path,{'project':'p','content':content,'version':0})[0],200)
+        self.assertEqual(json.loads(self.request('GET',path+'?project=p')[2])['content'],content)
+        self.assertEqual(self.request('POST',path,{'project':'p','content':'overwrite','version':0})[0],409)
+        self.assertEqual(json.loads(self.request('GET',path+'?project=q')[2])['content'],'')
+        self.assertEqual(self.request('GET',path+'?project=missing')[0],400)
+        with patch.dict(os.environ,{'KANBAN_AI_ENABLED':'0'}):
+            self.assertEqual(self.request('POST','/api/ai/plan',{'text':'test'})[0],410)
 
 if __name__=='__main__':unittest.main()

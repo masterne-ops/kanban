@@ -262,7 +262,8 @@
   <div class="toolbar">
     <span class="sync" id="sync"><span class="dot"></span><span id="syncText">连接中…</span></span>
 
-    <button type="button" class="btn" id="btnAiCapture">AI 记录</button>
+    <button type="button" class="btn" id="btnAiCapture" hidden>AI 记录</button>
+    <button type="button" class="btn" id="btnReadme">README</button>
     <button type="button" class="btn" id="btnProjectInbox">Inbox</button>
     <button type="button" class="btn primary" id="btnAdd">＋ 新增任务</button>
     <button type="button" class="btn" id="btnClearExamples" hidden>清除示例</button>
@@ -386,7 +387,7 @@
           <button type="button" data-view="list" class="active">列表</button>
           <button type="button" data-view="graph">图形</button>
         </div>
-        <button type="button" class="btn" id="btnChainAi">AI 记录</button>
+        <button type="button" class="btn" id="btnChainAi" hidden>AI 记录</button>
         <button type="button" class="btn primary" id="btnAddBranch">＋ 支线</button>
         <button type="button" class="btn" id="btnCloseChain">关闭</button>
       </div>
@@ -402,6 +403,7 @@
 </div>
 
 
+<div class="mask" id="readmeMask"><section class="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="readmeTitle"><div class="settings-head"><h2 id="readmeTitle">项目 README</h2><button type="button" class="btn" id="readmeClose">完成</button></div><label for="readmeProject">项目</label><select id="readmeProject"></select><label for="readmeText">项目说明</label><textarea id="readmeText" maxlength="100000" style="min-height:320px;line-height:1.8" placeholder="写下项目介绍、目标、范围、重要链接和工作约定…"></textarea><p id="readmeStatus" role="status" class="settings-note"></p><div class="capture-actions"><button type="button" class="btn primary" id="readmeSave">保存</button><button type="button" class="btn" id="readmeDraft">下载草稿</button><button type="button" class="btn" id="readmeReload">重新载入</button></div></section></div>
 <div class="mask capture-mask" id="captureMask"><section class="modal capture-modal" role="dialog" aria-modal="true" aria-labelledby="captureTitle">
   <div class="capture-head"><h2 id="captureTitle">项目记录</h2><button type="button" class="btn" id="captureClose">关闭</button></div>
   <div class="capture-tabs" role="tablist" aria-label="记录方式"><button type="button" class="btn" id="aiTab" role="tab" aria-selected="true" aria-controls="aiSection">AI 整理</button><button type="button" class="btn" id="inboxTab" role="tab" aria-selected="false" aria-controls="inboxSection">Inbox</button></div>
@@ -418,7 +420,7 @@
     <div class="capture-preview" id="aiPreview" hidden><h3>整理预览</h3><p class="capture-note" id="aiSummary"></p><div id="aiActions"></div><div class="capture-actions"><button class="btn primary" type="button" id="aiApply" data-busy>确认写入</button></div></div>
   </section>
   <section id="inboxSection" role="tabpanel" aria-labelledby="inboxTab" hidden>
-    <p class="capture-note">把文件、图片、链接和备注留在项目里，方便以后整理。这些资料不会自动发送给 AI。</p>
+    <p class="capture-note">把文件、图片、链接和备注留在项目里，方便以后整理。</p>
     <label class="capture-drop" id="inboxDrop" for="inboxFiles">选择或拖入文件 / 图片<br>单个文件最多25MB，也可在这里粘贴截图<input type="file" id="inboxFiles" multiple></label>
     <label for="inboxKind">添加内容</label><select id="inboxKind"><option value="link">链接</option><option value="note">备注</option></select>
     <label for="inboxTitle">标题（选填）</label><input id="inboxTitle" maxlength="200" placeholder="方便以后找到这份资料">
@@ -783,7 +785,7 @@ function save(){
 
 /* 轮询：别的窗口/设备改了，这边自动跟上 */
 async function pollState(){
-  if (document.getElementById('captureMask').classList.contains('show') || document.getElementById('settingsMask').classList.contains('show') || unsaved || document.hidden || inflight > 0 || mask.classList.contains('show') || chainMask.classList.contains('show')) return;
+  if (document.getElementById('readmeMask').classList.contains('show') || document.getElementById('captureMask').classList.contains('show') || document.getElementById('settingsMask').classList.contains('show') || unsaved || document.hidden || inflight > 0 || mask.classList.contains('show') || chainMask.classList.contains('show')) return;
   try {
     const j = await fetchState();
     if (j.version === serverVersion) return;
@@ -1166,7 +1168,7 @@ function render(){
             <button type="button" data-act="edit">编辑</button>
             <button type="button" data-act="del" class="del">删除</button>
           </div>
-        </div>`).join('') || `<div class="empty">${(typeFilter || assigneeNow) ? '没有符合筛选的任务' : col.key === 'todo' ? '还没有待办任务，可从上方新增或用 AI 记录' : col.key === 'doing' ? '开始处理任务后，将它移到这里' : '完成的任务会显示在这里'}</div>`}
+        </div>`).join('') || `<div class="empty">${(typeFilter || assigneeNow) ? '没有符合筛选的任务' : col.key === 'todo' ? '还没有待办任务，可从上方新增' : col.key === 'doing' ? '开始处理任务后，将它移到这里' : '完成的任务会显示在这里'}</div>`}
     </div>`;
   }).join('');
 
@@ -1282,7 +1284,7 @@ function renderChain(){
       <div class="branch-head">
         <input data-field="title" value="${esc(b.title)}" placeholder="支线 ${bi+1} 名称（例如：假设 A —— 客户根本没有需求）">
         <select data-field="status">${BRANCH_STATUS.map(s => `<option value="${s.key}" ${b.status === s.key ? 'selected' : ''}>${s.label}</option>`).join('')}</select>
-        <button type="button" class="btn" data-ai-context="branch">AI 记录</button>
+        <button type="button" class="btn" data-ai-context="branch" hidden>AI 记录</button>
         <button type="button" class="link-del" data-del="branch">删除支线</button>
       </div>
       <div>${(b.nodes || []).map((n, ni) => chainNodeHtml(n, ni)).join('')}</div>
@@ -1377,7 +1379,7 @@ function chainNodeHtml(n, ni){
   return `<div class="node" data-node="${esc(n.id)}">
     <div class="node-head">
       <input data-field="title" value="${esc(n.title)}" placeholder="节点 ${ni+1} 名称（可留空）">
-      <button type="button" class="btn" data-ai-context="node">AI 记录</button>
+      <button type="button" class="btn" data-ai-context="node" hidden>AI 记录</button>
       <button type="button" class="link-del" data-del="node">删除节点</button>
     </div>
     <div class="ctasks">
@@ -1843,5 +1845,6 @@ boot();
 </script>
 <script src="assets/ai.js"></script>
 <script src="assets/ui.js"></script>
+<script src="assets/readme.js"></script>
 </body>
 </html>
