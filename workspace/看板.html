@@ -322,8 +322,8 @@
     <textarea id="fDesc" placeholder="背景、口径、产出物、节点等"></textarea>
     <div class="row">
       <div>
-        <label>标签</label>
-        <input id="fType" list="typeList" placeholder="选择或输入新标签">
+        <label for="fType">标签（可多选）</label>
+        <div class="label-add"><input id="fType" placeholder="输入新标签，回车添加"><button type="button" class="btn" id="addTaskLabel">添加</button></div><div id="taskLabelChoices" role="group" aria-label="任务标签，可多选"></div>
         <datalist id="typeList"></datalist>
       </div>
       <div>
@@ -493,6 +493,7 @@ function uniqueStrings(list){
   });
   return out;
 }
+function taskLabels(t){ return Array.isArray(t?.labels) ? uniqueStrings(t.labels) : uniqueStrings([t?.type]); }
 function normalizeTask(t){
   if (!t || typeof t !== 'object') return null;
   const title = String(t.title ?? '').trim();
@@ -506,7 +507,8 @@ function normalizeTask(t){
     board: rawBoard === '_uncategorized' ? '' : rawBoard,
     title,
     desc: String(t.desc ?? ''),
-    type: String(t.type ?? '').trim(),
+    type: taskLabels(t)[0] || '',
+    labels: taskLabels(t),
     assignee: String(t.assignee ?? '').trim(),
     priority: ['高','中','低'].includes(t.priority) ? t.priority : '',
     due: /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : '',
@@ -582,7 +584,7 @@ function hydrate(raw){
   const tasks = raw.tasks.map(normalizeTask).filter(Boolean);
   tasks.forEach(t => {
     if (t.board === '_uncategorized' || !boardKeys.includes(t.board)) t.board = '';
-    if (!t.board) t.type = '';
+    if (!t.board) { t.type = ''; t.labels = []; }
   });
   const merged = mergeDefaultTypes(raw.types, raw.deletedTypes, boardKeys);
   const rawUi = raw.ui && raw.ui.board;
@@ -902,7 +904,7 @@ function saveType(){
 
 function deleteType(ty){
   if (!ty) return;
-  const affected = data.tasks.filter(t => t.type === ty);
+  const affected = data.tasks.filter(t => taskLabels(t).includes(ty));
   const boardNames = [...new Set(affected.map(t => BOARD_LABELS[t.board] || t.board))];
   const where = boardNames.length ? '（影响：' + boardNames.join('、') + '）' : '';
   const msg = affected.length
@@ -914,7 +916,7 @@ function deleteType(ty){
     data.types[b] = (data.types[b] || []).filter(x => x !== ty);
     rememberDeletedType(b, ty);
   });
-  affected.forEach(t => { t.type = ''; });
+  affected.forEach(t => { t.labels = taskLabels(t).filter(label => label !== ty); t.type = t.labels[0] || ''; });
   if (typeFilter === ty) typeFilter = '';
   save(); setUndo('已删除标签', snap); render();
 }
@@ -993,7 +995,7 @@ document.getElementById('accountList').addEventListener('click', async e => {
 
 function renderSettings(){
   document.getElementById('projectSettings').innerHTML = data.boards.map(b => `<form class="rename-row" data-project-key="${esc(b.key)}"><input aria-label="项目名称 ${esc(b.label)}" value="${esc(b.label)}" maxlength="80" required><button class="btn" type="submit">保存</button></form>`).join('') || '<p class="settings-note">还没有项目，请从项目导航新增。</p>';
-  const labels = uniqueStrings([...Object.values(data.types).flat(), ...data.tasks.map(t => t.type)]);
+  const labels = uniqueStrings([...Object.values(data.types).flat(), ...data.tasks.flatMap(taskLabels)]);
   document.getElementById('labelSettings').innerHTML = labels.map(label => `<form class="rename-row" data-label-name="${esc(label)}"><input aria-label="标签名称 ${esc(label)}" value="${esc(label)}" maxlength="80" required><button class="btn" type="submit">保存</button></form>`).join('') || '<p class="settings-note">还没有标签。在看板中点击「＋ 标签」添加后，可在这里修改名称。</p>';
 }
 function openSettings(){
@@ -1041,17 +1043,17 @@ document.getElementById('settingsMask').addEventListener('submit', async e => {
     syncBoards();
   } else {
     const old = row.dataset.labelName;
-    if (name !== old && (Object.values(data.types).some(list => list.includes(name)) || data.tasks.some(t => t.type === name))) { feedback.textContent = '已有同名标签，请换一个名称。'; return; }
+    if (name !== old && (Object.values(data.types).some(list => list.includes(name)) || data.tasks.some(t => taskLabels(t).includes(name)))) { feedback.textContent = '已有同名标签，请换一个名称。'; return; }
     if (name !== old) {
       data.boards.forEach(b => {
         const list = data.types[b.key] || [];
-        if (list.includes(old) || data.tasks.some(t => t.board === b.key && t.type === old)) {
+        if (list.includes(old) || data.tasks.some(t => t.board === b.key && taskLabels(t).includes(old))) {
           data.types[b.key] = uniqueStrings([...list.filter(t => t !== old), name]);
           rememberDeletedType(b.key, old);
           forgetDeletedType(b.key, name);
         }
       });
-      data.tasks.forEach(t => { if (t.type === old) t.type = name; });
+      data.tasks.forEach(t => { t.labels = uniqueStrings(taskLabels(t).map(label => label === old ? name : label)); t.type = t.labels[0] || ''; });
       if (typeFilter === old) typeFilter = name;
     }
   }
@@ -1119,7 +1121,7 @@ function render(){
   typesEl.innerHTML = '<span class="lbl">标签：</span>' +
     `<span class="tchip ${!typeFilter ? 'active' : ''}" role="button" tabindex="0" data-all="1">全部</span>` +
     boardTypes.map(ty => {
-      const nOpen = scope.filter(t => t.type === ty && t.status !== 'done').length;
+      const nOpen = scope.filter(t => taskLabels(t).includes(ty) && t.status !== 'done').length;
       return `<span class="tchip ${typeFilter === ty ? 'active' : ''}" role="button" tabindex="0" data-type="${esc(ty)}">${esc(ty)}${nOpen ? ` <b>${nOpen}</b>` : ''}<span class="x" data-x="1" title="删除此标签">×</span></span>`;
     }).join('') +
     `<span class="tchip add" role="button" tabindex="0" data-add="1" title="新增标签">＋ 标签</span>`;
@@ -1140,7 +1142,7 @@ function render(){
   const assigneeNow = aSel.value;
 
   const list = scope
-    .filter(t => !typeFilter || t.type === typeFilter)
+    .filter(t => !typeFilter || taskLabels(t).includes(typeFilter))
     .filter(t => !assigneeNow || t.assignee === assigneeNow);
 
   boardEl.innerHTML = COLS.map(col => {
@@ -1157,7 +1159,7 @@ function render(){
             ${curBoard === 'all' && t.board ? `<span class="chip">${esc(BOARD_LABELS[t.board] || '')}</span>` : ''}
             ${curBoard === 'all' && !t.board ? '<span class="chip">未分类</span>' : ''}
             ${t.priority ? `<span class="chip ${t.priority === '高' ? 'high' : t.priority === '中' ? 'mid' : 'low'}">${t.priority}</span>` : ''}
-            ${t.type ? `<span class="chip type">${esc(t.type)}</span>` : ''}
+            ${taskLabels(t).map(label => `<span class="chip type">${esc(label)}</span>`).join('')}
             ${t.assignee ? `<span class="chip">${esc(t.assignee)}</span>` : ''}
             ${chainChip(t.id)}
             ${dueChip(t)}
@@ -1535,11 +1537,28 @@ chainBody.addEventListener('click', e => {
   else if (delBtn.dataset.del === 'task') deleteChainTask(branchEl.dataset.branch, nodeEl.dataset.node, taskEl.dataset.task);
 });
 
+let editingLabels=[];
+function renderTaskLabels(){
+ const choices=uniqueStrings([...(data.types[fBoard.value]||[]),...editingLabels]);
+ document.getElementById('taskLabelChoices').innerHTML=choices.map(label=>`<label class="task-label-choice"><input type="checkbox" data-task-label="${esc(label)}" ${editingLabels.includes(label)?'checked':''} ${!fBoard.value?'disabled':''}><span>${esc(label)}</span></label>`).join('');
+}
+function addTaskLabel(){
+ const label=fType.value.trim();if(!label||!fBoard.value)return;
+ editingLabels=uniqueStrings([...editingLabels,label]);fType.value='';renderTaskLabels();fType.focus();
+}
+document.getElementById('addTaskLabel').onclick=addTaskLabel;
+fType.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();e.stopPropagation();addTaskLabel();}});
+document.getElementById('taskLabelChoices').addEventListener('change',e=>{
+ const label=e.target.dataset.taskLabel;if(label===undefined)return;
+ editingLabels=e.target.checked?uniqueStrings([...editingLabels,label]):editingLabels.filter(x=>x!==label);
+});
 function syncModalTypeList(board){
   const types = board ? (data.types[board] || []) : [];
   document.getElementById('typeList').innerHTML = types.map(ty => `<option value="${esc(ty)}">`).join('');
   fType.disabled = !board;
-  fType.placeholder = board ? '选择或输入新标签' : '未分类任务没有标签';
+  fType.placeholder = board ? '输入新标签，回车添加' : '未分类任务没有标签';
+  document.getElementById('addTaskLabel').disabled = !board;
+  renderTaskLabels();
 }
 function openModal(id){
   editingId = id || null;
@@ -1560,7 +1579,9 @@ function openModal(id){
   const presetType = t
     ? t.type
     : (defaultBoard && typeFilter && (data.types[defaultBoard] || []).includes(typeFilter) ? typeFilter : '');
-  fType.value = presetType || '';
+  editingLabels = t ? taskLabels(t) : uniqueStrings([presetType]);
+  fType.value = '';
+  renderTaskLabels();
   fAssignee.value = t ? t.assignee : '';
   fPriority.value = t ? t.priority : '';
   fDue.value = t ? t.due : '';
@@ -1587,15 +1608,17 @@ function saveTask(){
   const title = fTitle.value.trim();
   if (!title) { alert('标题必填'); return; }
   const board = fBoard.value === '' ? '' : normalizeBoardKey(fBoard.value);
-  const type = board ? fType.value.trim() : '';
-  if (board && type && !(data.types[board] || []).includes(type)) {
-    (data.types[board] = data.types[board] || []).push(type);
-  }
-  if (board && type) forgetDeletedType(board, type);
+  const labels = board ? uniqueStrings([...editingLabels, fType.value.trim()]) : [];
+  const type = labels[0] || '';
+  labels.forEach(label => {
+    if (!(data.types[board] || []).includes(label)) (data.types[board] = data.types[board] || []).push(label);
+    forgetDeletedType(board, label);
+  });
   const d = {
     title,
     desc: fDesc.value.trim(),
     type,
+    labels,
     assignee: fAssignee.value.trim(),
     priority: fPriority.value,
     due: fDue.value,
@@ -1656,7 +1679,7 @@ function deleteBoard(key){
     : '删除项目「' + board.label + '」？';
   if (!confirm(msg)) return;
   const snap = snapshot();
-  affected.forEach(t => { t.board = ''; t.type = ''; });
+  affected.forEach(t => { t.board = ''; t.type = ''; t.labels = []; });
   data.boards = data.boards.filter(b => b.key !== key);
   delete data.types[key];
   delete data.deletedTypes[key];
@@ -1675,7 +1698,7 @@ document.getElementById('btnUndo').onclick = undo;
 document.getElementById('btnToastUndo').onclick = undo;
 fBoard.onchange = () => {
   syncModalTypeList(fBoard.value);
-  if (!fBoard.value) fType.value = '';
+  if (!fBoard.value) { fType.value = ''; editingLabels = []; renderTaskLabels(); }
 };
 document.getElementById('btnTypeCancel').onclick = closeTypeModal;
 document.getElementById('btnTypeSave').onclick = saveType;

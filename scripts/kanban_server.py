@@ -101,9 +101,19 @@ def ensure_hidden_board(conn: sqlite3.Connection) -> None:
     )
 
 
+def ensure_labels(conn):
+    columns={r[1] for r in conn.execute('PRAGMA table_info(kanban_task)')}
+    if 'labels_json' in columns:return
+    with tx(conn):
+        conn.execute("ALTER TABLE kanban_task ADD COLUMN labels_json TEXT NOT NULL DEFAULT '[]'")
+        for row in conn.execute('SELECT t.id,ty.name FROM kanban_task t JOIN kanban_type ty ON ty.id=t.type_id').fetchall():
+            conn.execute('UPDATE kanban_task SET labels_json=? WHERE id=?',(json.dumps([row[1]],ensure_ascii=False),row[0]))
+
+
 def init_db(conn: sqlite3.Connection, db_path: Path, seed_defaults=True) -> None:
     ver = conn.execute("PRAGMA user_version").fetchone()[0]
     if ver >= SCHEMA_VERSION:
+        ensure_labels(conn)
         return
     if not DDL_FILE.exists():
         sys.exit(f"[ERROR] 缺少建表脚本：{DDL_FILE}")
@@ -157,6 +167,7 @@ def init_db(conn: sqlite3.Connection, db_path: Path, seed_defaults=True) -> None
         if seq > current:
             _meta_set(conn, "task_seq", seq)
 
+    ensure_labels(conn)
     migrate_numbering(conn)
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     print(f"[init] 数据库结构已初始化 v{SCHEMA_VERSION} -> {db_path}")
@@ -234,6 +245,7 @@ def normalize_task(raw):
         "title": title,
         "descr": str(raw.get("desc") or ""),
         "type": str(raw.get("type") or "").strip(),
+        "labels": _unique(raw["labels"] if isinstance(raw.get("labels"),list) else [raw.get("type", "")]),
         "assignee": str(raw.get("assignee") or "").strip(),
         "priority": raw.get("priority") if raw.get("priority") in PRIORITIES else "",
         "due": due if DUE_RE.match(due) else "",
@@ -329,7 +341,7 @@ def read_state(conn: sqlite3.Connection):
 
     tasks = []
     rows = conn.execute("""
-        SELECT t.id, t.task_no, t.board_key, t.title, t.descr, ty.name AS type_name,
+        SELECT t.id, t.labels_json, t.task_no, t.board_key, t.title, t.descr, ty.name AS type_name,
                t.assignee, t.priority, t.due, t.status, t.updated_at
           FROM kanban_task t
           LEFT JOIN kanban_type ty ON ty.id = t.type_id
@@ -343,6 +355,7 @@ def read_state(conn: sqlite3.Connection):
             "title": r["title"],
             "desc": r["descr"],
             "type": r["type_name"] or "",
+            "labels": json.loads(r["labels_json"]),
             "assignee": r["assignee"],
             "priority": r["priority"],
             "due": r["due"],
@@ -462,6 +475,11 @@ def write_state(conn: sqlite3.Connection, state: dict) -> int:
     seen: set[str] = set()
     for raw in state.get("tasks") or []:
         t = normalize_task(raw)
+        if t and 'labels' not in raw:
+            old=conn.execute('SELECT labels_json FROM kanban_task WHERE id=?',(t['id'],)).fetchone()
+            if old:
+                previous=json.loads(old[0])
+                if len(previous)>1:t['labels']=_unique(([t['type']] if t['type'] else [])+previous[1:])
         if not t or not t["id"] or t["id"] in seen:
             continue
         seen.add(t["id"])
@@ -501,6 +519,7 @@ def write_state(conn: sqlite3.Connection, state: dict) -> int:
                 t["board"] = ""
             if not t["board"]:
                 t["type"] = ""
+                t["labels"] = []
 
         # 已被用户删除的默认类型，即使还有任务引用，也以「删除」为准：
         # 先把这些任务上的标签清掉，避免下面的「被引用类型自动复活」逻辑把它加回来。
@@ -509,8 +528,9 @@ def write_state(conn: sqlite3.Connection, state: dict) -> int:
             if not gone_names:
                 continue
             for t in tasks:
-                if t["board"] == board and t["type"] in gone_names:
-                    t["type"] = ""
+                if t['board']==board:t['labels']=[label for label in t['labels'] if label not in gone_names]
+        for t in tasks:t['type']=t['labels'][0] if t['labels'] else ''
+
 
         if seen:
             marks = ','.join('?' for _ in seen)
@@ -530,7 +550,7 @@ def write_state(conn: sqlite3.Connection, state: dict) -> int:
         keep_ids: set[int] = set()
         for board in boards:
             live = _unique(in_types.get(board))
-            referenced = {t["type"] for t in tasks if t["board"] == board and t["type"]}
+            referenced = {label for t in tasks if t["board"] == board for label in t["labels"]}
             live.extend(sorted(referenced - set(live)))
             live_set = set(live)
             gone = [n for n in _unique(in_deleted.get(board)) if n not in live_set]
@@ -577,6 +597,8 @@ def write_state(conn: sqlite3.Connection, state: dict) -> int:
                 t["priority"], t["due"], t["status"], order, now, now,
                 now if t["status"] == "done" else None,
             ))
+
+            conn.execute('UPDATE kanban_task SET labels_json=? WHERE id=?',(json.dumps(t['labels'],ensure_ascii=False),t['id']))
 
         # 3.5) 任务链：整链重建（数据量小，比逐级 diff 简单可靠）。
         #      没带 chains 字段的旧客户端 / 旧导出文件不碰任务链，避免误删。

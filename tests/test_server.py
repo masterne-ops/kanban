@@ -178,5 +178,35 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(next(t['no'] for t in app.read_state(conn)[1]['tasks'] if t['id']=='a3'),0)
         conn.close()
 
+    def test_multiple_labels(self):
+        self.login()
+        state={'boards':[{'key':'p','label':'Project'}],'types':{'p':['alpha','beta']},'deletedTypes':{},'tasks':[{'id':'one','title':'Task','board':'p','status':'todo','labels':['alpha','beta','alpha']}],'chains':[]}
+        self.assertEqual(self.request('PUT','/api/state',{'version':0,'state':state})[0],200)
+        result=json.loads(self.request('GET','/api/state')[2])
+        self.assertEqual(result['state']['tasks'][0]['labels'],['alpha','beta'])
+        self.assertEqual(json.loads(self.request('GET','/api/export')[2])['tasks'][0]['labels'],['alpha','beta'])
+        # A stale single-label client cannot silently strip the other labels.
+        legacy=json.loads(json.dumps(result['state']));del legacy['tasks'][0]['labels']
+        self.assertEqual(self.request('PUT','/api/state',{'version':result['version'],'state':legacy})[0],200)
+        result=json.loads(self.request('GET','/api/state')[2])
+        self.assertEqual(result['state']['tasks'][0]['labels'],['alpha','beta'])
+        result['state']['types']['p']=['beta'];result['state']['deletedTypes']={'p':['alpha']}
+        self.assertEqual(self.request('PUT','/api/state',{'version':result['version'],'state':result['state']})[0],200)
+        task=json.loads(self.request('GET','/api/state')[2])['state']['tasks'][0]
+        self.assertEqual(task['labels'],['beta'])
+        self.assertEqual(task['type'],'beta')
+        result=json.loads(self.request('GET','/api/state')[2]);result['state']['tasks'][0]['labels']=[]
+        self.assertEqual(self.request('PUT','/api/state',{'version':result['version'],'state':result['state']})[0],200)
+        self.assertEqual(json.loads(self.request('GET','/api/state')[2])['state']['tasks'][0]['labels'],[])
+
+    def test_legacy_label_migration(self):
+        import sqlite3
+        conn=sqlite3.connect(':memory:',isolation_level=None)
+        conn.executescript("CREATE TABLE kanban_task(id TEXT,type_id INTEGER); CREATE TABLE kanban_type(id INTEGER,name TEXT); INSERT INTO kanban_type VALUES(1,'old'); INSERT INTO kanban_task VALUES('one',1);")
+        app.ensure_labels(conn)
+        self.assertEqual(json.loads(conn.execute('SELECT labels_json FROM kanban_task').fetchone()[0]),['old'])
+        app.ensure_labels(conn)
+        conn.close()
+
 if __name__ == '__main__':
     unittest.main()

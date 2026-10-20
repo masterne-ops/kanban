@@ -151,3 +151,15 @@ body.login-page { font-family:"PingFang SC","Microsoft YaHei",sans-serif; min-he
  #btnCloseChain { position:absolute; top:20px; right:16px; }
  .chain-actions .btn,.link-del { min-height:44px; }
 }
+
+.label-add { display:flex; gap:8px; align-items:center; }
+.label-add input { min-width:0; flex:1; }
+#taskLabelChoices { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+.modal label.task-label-choice { display:inline-flex; align-items:center; gap:8px; margin:0; padding:6px 10px; border:1px solid var(--line); border-radius:8px; min-height:40px; cursor:pointer; overflow-wrap:anywhere; }
+.modal .task-label-choice input { width:16px; height:16px; min-height:0; padding:0; accent-color:var(--accent); }
+.task-label-choice:has(input:checked) { background:var(--soft); border-color:#84adff; color:var(--accent-hover); }
+
+.chip.type { max-width:100%; overflow-wrap:anywhere; }
+.task-label-choice { max-width:100%; }
+.task-label-choice span { min-width:0; overflow-wrap:anywhere; }
+.task-label-choice input { flex-shrink:0; }
