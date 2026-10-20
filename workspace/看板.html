@@ -264,7 +264,7 @@
 
     <button type="button" class="btn" id="btnAiCapture" hidden>AI 记录</button>
     <button type="button" class="btn" id="btnReadme">README</button>
-    <button type="button" class="btn" id="btnProjectInbox">Inbox</button>
+    <button type="button" class="btn" id="btnProjectInbox">知识库</button>
     <button type="button" class="btn primary" id="btnAdd">＋ 新增任务</button>
     <button type="button" class="btn" id="btnClearExamples" hidden>清除示例</button>
     <button type="button" class="btn" id="btnUndo" hidden>撤销</button>
@@ -277,7 +277,8 @@
   </div>
 </header>
 
-<div class="filter-bar"><div class="types" id="types"></div><div class="filter-selects">    <select id="typeFilter" aria-label="按标签筛选"><option value="">全部标签</option></select>
+<div class="view-switch" role="group" aria-label="看板显示模式"><button type="button" class="btn" id="viewCards" aria-pressed="true">卡片</button><button type="button" class="btn" id="viewList" aria-pressed="false">列表</button></div>
+<div class="filter-bar"><div class="types" id="types"></div><div class="filter-selects"><select id="priorityFilter" aria-label="按优先级筛选"><option value="all">全部优先级</option><option value="高">高优先级</option><option value="中">中优先级</option><option value="低">低优先级</option><option value="none">无优先级</option></select><button type="button" class="btn" id="timeSort" aria-pressed="false" title="完成时间优先，无完成时间时按输入时间，从近到远">按时间排序</button>    <select id="typeFilter" aria-label="按标签筛选"><option value="">全部标签</option></select>
     <select id="assigneeFilter" aria-label="按负责人筛选"><option value="">全部负责人</option></select></div></div>
 <div class="board" id="board"></div>
 <details class="hint"><summary>使用说明与数据保存</summary><p>点标签片或顶部下拉筛选（「全部」清除筛选）。点末尾「＋ 标签」可手动新增，鼠标放到标签片上出现 × 可删除（标签下若有任务，任务会保留、只去掉该标签）。「全部」视图下新增时可选择所属项目；删除标签会从所有项目移除。项目导航底部「＋ 新增项目」可新增项目，项目名称旁的 × 可删除；删除项目后任务会变成「未分类」，只在「全部」视图显示。卡片上的「拆解」用来把复杂任务拆成支线 → 节点 → 任务。项目从 #0 开始编号，每个项目的任务从 #0 独立编号；删除后不回收编号。电脑可拖拽卡片换列，手机可用卡片上的状态下拉。弹窗 Esc 关闭，任务编辑可按 Ctrl/Cmd+Enter 保存。数据保存在看板服务器数据库（右上角显示保存状态），多个窗口会自动同步；导入会先下载当前备份。</p></details>
@@ -406,7 +407,7 @@
 <div class="mask" id="readmeMask"><section class="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="readmeTitle"><div class="settings-head"><h2 id="readmeTitle">项目 README</h2><button type="button" class="btn" id="readmeClose">完成</button></div><label for="readmeProject">项目</label><select id="readmeProject"></select><label for="readmeText">项目说明</label><textarea id="readmeText" maxlength="100000" style="min-height:320px;line-height:1.8" placeholder="写下项目介绍、目标、范围、重要链接和工作约定…"></textarea><p id="readmeStatus" role="status" class="settings-note"></p><div class="capture-actions"><button type="button" class="btn primary" id="readmeSave">保存</button><button type="button" class="btn" id="readmeDraft">下载草稿</button><button type="button" class="btn" id="readmeReload">重新载入</button></div></section></div>
 <div class="mask capture-mask" id="captureMask"><section class="modal capture-modal" role="dialog" aria-modal="true" aria-labelledby="captureTitle">
   <div class="capture-head"><h2 id="captureTitle">项目记录</h2><button type="button" class="btn" id="captureClose">关闭</button></div>
-  <div class="capture-tabs" role="tablist" aria-label="记录方式"><button type="button" class="btn" id="aiTab" role="tab" aria-selected="true" aria-controls="aiSection">AI 整理</button><button type="button" class="btn" id="inboxTab" role="tab" aria-selected="false" aria-controls="inboxSection">Inbox</button></div>
+  <div class="capture-tabs" role="tablist" aria-label="记录方式"><button type="button" class="btn" id="aiTab" role="tab" aria-selected="true" aria-controls="aiSection">AI 整理</button><button type="button" class="btn" id="inboxTab" role="tab" aria-selected="false" aria-controls="inboxSection">知识库</button></div>
   <div class="capture-context">
     <label for="captureProject">项目<select id="captureProject"></select></label>
     <label id="captureTaskRow" for="captureTask">所在任务<select id="captureTask"></select></label>
@@ -425,8 +426,8 @@
     <label for="inboxKind">添加内容</label><select id="inboxKind"><option value="link">链接</option><option value="note">备注</option></select>
     <label for="inboxTitle">标题（选填）</label><input id="inboxTitle" maxlength="200" placeholder="方便以后找到这份资料">
     <label for="inboxContent">链接或备注正文</label><textarea id="inboxContent" maxlength="20000" placeholder="粘贴完整链接，或写下需要保留的内容"></textarea>
-    <div class="capture-actions"><button class="btn" type="button" id="inboxAdd" data-busy>保存到 Inbox</button></div>
-    <div class="capture-actions"><button class="btn" type="button" id="inboxRefresh">刷新列表</button><a id="inboxExport" href="#" download>导出当前项目 Inbox（含附件）</a></div>
+    <div class="capture-actions"><button class="btn" type="button" id="inboxAdd" data-busy>保存到知识库</button></div>
+    <div class="capture-actions"><button class="btn" type="button" id="inboxRefresh">刷新列表</button><a id="inboxExport" href="#" download>导出当前项目知识库（含附件）</a></div>
     <label><input type="checkbox" id="inboxArchived" style="width:auto"> 查看已归档内容</label><div id="inboxItems"></div><button class="btn" type="button" id="inboxMore" hidden>加载更多</button>
   </section>
   <p class="capture-note" id="aiFeedback" role="status" aria-live="polite"></p>
@@ -514,6 +515,8 @@ function normalizeTask(t){
     due: /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : '',
     status: STATUS_KEYS.includes(t.status) ? t.status : 'todo',
     created: typeof t.created === 'number' ? t.created : Date.now(),
+    createdAt: typeof t.createdAt === 'string' ? t.createdAt : '',
+    doneAt: typeof t.doneAt === 'string' ? t.doneAt : '',
   };
 }
 function normalizeChainTask(t){
@@ -757,6 +760,7 @@ async function putState(state, opts){
     serverVersion = j.version;
     if (JSON.stringify(snapshot()) === JSON.stringify(state)) { unsaved = false; try { localStorage.removeItem(RECOVERY_KEY); } catch (_) {} }
     if (j.numbering) {
+      if(j.numbering.times)data.tasks.forEach(t=>{if(j.numbering.times[t.id])Object.assign(t,j.numbering.times[t.id]);});
       data.boards.forEach(b => { if (Object.hasOwn(j.numbering.boards, b.key)) b.no = j.numbering.boards[b.key]; });
       data.tasks.forEach(t => { if (Object.hasOwn(j.numbering.tasks, t.id)) t.no = j.numbering.tasks[t.id]; });
       data.nextProjectNo = Math.max(data.nextProjectNo || 0, j.numbering.nextProjectNo);
@@ -1107,8 +1111,37 @@ document.getElementById('projectSidebar').addEventListener('keydown', e => {
   }
 });
 
+let boardView = 'cards';
+function viewPreferenceKey(){return 'kanban-board-view:' + currentUsername;}
+function switchBoardView(view){
+  boardView=view;
+  try{localStorage.setItem(viewPreferenceKey(),view);}catch(_){}
+  render();
+}
+document.getElementById('viewCards').onclick=()=>switchBoardView('cards');
+document.getElementById('viewList').onclick=()=>switchBoardView('list');
+let prioritySelection='all', timeSortEnabled=false, preferenceProject=null;
+function loadProjectPreferences(){
+ if(preferenceProject===curBoard)return;
+ preferenceProject=curBoard;
+ try{const p=JSON.parse(localStorage.getItem('kanban-filters:'+currentUsername+':'+curBoard)||'{}');prioritySelection=p.priority||'all';timeSortEnabled=!!p.time;}catch(_){prioritySelection='all';timeSortEnabled=false;}
+ document.getElementById('priorityFilter').value=prioritySelection;
+}
+function storeProjectPreferences(){try{localStorage.setItem('kanban-filters:'+currentUsername+':'+curBoard,JSON.stringify({priority:prioritySelection,time:timeSortEnabled}));}catch(_) {}}
+function taskTime(t){return Date.parse((t.doneAt||t.createdAt||'').replace(' ','T'))||t.created||0;}
+function taskOrder(a,b){return (timeSortEnabled?taskTime(b)-taskTime(a):0)||(PR_ORDER[a.priority]??3)-(PR_ORDER[b.priority]??3)||String(a.due||'9999').localeCompare(String(b.due||'9999'));}
+document.getElementById('priorityFilter').onchange=e=>{prioritySelection=e.target.value;storeProjectPreferences();render();};
+document.getElementById('timeSort').onclick=()=>{timeSortEnabled=!timeSortEnabled;storeProjectPreferences();render();};
+function renderTaskList(tasks){
+  const sorted=[...tasks].sort(taskOrder);
+  return `<div class="task-list-scroll" tabindex="0" role="region" aria-label="紧凑任务列表，可横向滚动">${sorted.map(t=>`<div class="task-row" draggable="true" data-id="${esc(t.id)}"><span class="list-number">#${t.no}</span><button type="button" class="list-title" data-act="edit" title="${esc(t.title)}">${curBoard==='all'?`<span class="row-project">${esc(BOARD_LABELS[t.board]||'未分类')} · </span>`:''}${esc(t.title)}</button><div class="list-labels" title="${esc(taskLabels(t).join('、'))}">${taskLabels(t).map(label=>`<span class="chip type">${esc(label)}</span>`).join('')}</div><span class="list-priority" title="优先级">${esc(t.priority)||'—'}</span><select class="st" data-act="status" aria-label="${esc(t.title)}的状态">${COLS.map(col=>`<option value="${col.key}" ${col.key===t.status?'selected':''}>${col.label}</option>`).join('')}</select><div class="ops"><button type="button" data-act="chain">拆解</button><button type="button" data-act="del" class="del" aria-label="删除任务 ${esc(t.title)}">删除</button></div></div>`).join('')||'<div class="empty">暂无符合条件的任务</div>'}</div>`;
+
+}
 function render(){
   if (curBoard !== 'all' && !isBoardKey(curBoard)) curBoard = BOARDS[0] || 'all';
+  loadProjectPreferences();
+  document.getElementById('timeSort').setAttribute('aria-pressed',String(timeSortEnabled));
+  document.getElementById('timeSort').textContent=timeSortEnabled?'时间：近 → 远':'按时间排序';
   const boardTypes = boardTypesList();
   const assignee = document.getElementById('assigneeFilter').value;
   renderProjects();
@@ -1143,11 +1176,15 @@ function render(){
 
   const list = scope
     .filter(t => !typeFilter || taskLabels(t).includes(typeFilter))
-    .filter(t => !assigneeNow || t.assignee === assigneeNow);
+    .filter(t => !assigneeNow || t.assignee === assigneeNow)
+    .filter(t => prioritySelection==='all' || (prioritySelection==='none' ? !t.priority : t.priority===prioritySelection));
 
-  boardEl.innerHTML = COLS.map(col => {
+  document.getElementById('viewCards').setAttribute('aria-pressed',String(boardView==='cards'));
+  document.getElementById('viewList').setAttribute('aria-pressed',String(boardView==='list'));
+  boardEl.classList.toggle('list-mode',boardView==='list');
+  boardEl.innerHTML = boardView==='list' ? COLS.map(col=>`<section class="col" data-status="${col.key}"><h2>${col.label}<span class="count">${list.filter(t=>t.status===col.key).length}</span></h2>${renderTaskList(list.filter(t=>t.status===col.key))}</section>`).join('') : COLS.map(col => {
     const items = list.filter(t => t.status === col.key)
-      .sort((a,b) => (PR_ORDER[a.priority] ?? 3) - (PR_ORDER[b.priority] ?? 3) || String(a.due || '9999').localeCompare(String(b.due || '9999')));
+      .sort(taskOrder);
     return `<div class="col" data-status="${col.key}">
       <h2>${col.label}<span class="count">${items.length}</span></h2>
       ${items.map(t => `
@@ -1170,7 +1207,7 @@ function render(){
             <button type="button" data-act="edit">编辑</button>
             <button type="button" data-act="del" class="del">删除</button>
           </div>
-        </div>`).join('') || `<div class="empty">${(typeFilter || assigneeNow) ? '没有符合筛选的任务' : col.key === 'todo' ? '还没有待办任务，可从上方新增' : col.key === 'doing' ? '开始处理任务后，将它移到这里' : '完成的任务会显示在这里'}</div>`}
+        </div>`).join('') || `<div class="empty">${(typeFilter || assigneeNow || prioritySelection!=='all') ? '没有符合筛选的任务' : col.key === 'todo' ? '还没有待办任务，可从上方新增' : col.key === 'doing' ? '开始处理任务后，将它移到这里' : '完成的任务会显示在这里'}</div>`}
     </div>`;
   }).join('');
 
@@ -1187,7 +1224,7 @@ function moveTask(id, status){
 }
 
 function bindEvents(){
-  document.querySelectorAll('.card').forEach(card => {
+  document.querySelectorAll('.card,.task-row').forEach(card => {
     const ops = card.querySelector('.ops');
     ops.addEventListener('mousedown', e => e.stopPropagation());
     card.addEventListener('dragstart', e => {
@@ -1197,7 +1234,7 @@ function bindEvents(){
     });
     card.addEventListener('click', e => {
       const id = card.dataset.id;
-      const act = e.target.dataset && e.target.dataset.act;
+      const act = e.target.closest('[data-act]')?.dataset.act;
       if (act === 'del') { del(id); return; }
       if (act === 'chain') { openChain(id); return; }
       if (act === 'edit' || e.target.classList.contains('title')) openModal(id);
@@ -1791,6 +1828,7 @@ async function boot(){
     if (!response.ok) { location.replace('login'); return; }
     const me = await response.json();
     currentUsername = me.username;
+    try{boardView=localStorage.getItem(viewPreferenceKey())==='list'?'list':'cards';}catch(_){}
     isAdmin = me.isAdmin;
     RECOVERY_KEY = 'kanban-unsaved-v1:' + location.pathname + ':' + currentUsername;
     // Only admin may recover a draft from the previous single-user installation.

@@ -53,7 +53,7 @@ function close(){
 function chooseTab(name){
   name='inbox';
   $('aiTab').hidden=true;
-  $('captureTitle').textContent='项目 Inbox';
+  $('captureTitle').textContent='项目知识库';
   $('aiSection').hidden=true;$('inboxSection').hidden=name!=='inbox';
   $('aiTab').setAttribute('aria-selected',String(name==='ai'));$('inboxTab').setAttribute('aria-selected',String(name==='inbox'));
   $('aiTab').tabIndex=name==='ai'?0:-1;$('inboxTab').tabIndex=name==='inbox'?0:-1;feedback('');
@@ -77,14 +77,14 @@ $('aiApply').onclick=()=>run(async()=>{
   if(!planId)return;
   await request('api/ai/apply',{id:planId});planId=null;
   const result=await fetchState();serverVersion=result.version;applyState(hydrate(result.state));render();if(chainTaskId)renderChain();
-  $('aiText').value='';saveDraft();$('aiPreview').hidden=true;feedback('已写入当前项目。备注保存在项目 Inbox 中。');
+  $('aiText').value='';saveDraft();$('aiPreview').hidden=true;feedback('已写入当前项目。备注保存在项目知识库 中。');
 });
 function saveDraft(){try{if(draftKey){if($('aiText').value)localStorage.setItem(draftKey,$('aiText').value);else localStorage.removeItem(draftKey);}}catch(_) {}}
 function loadDraft(){draftKey='kanban-ai-draft:'+currentUsername+':'+$('captureProject').value;try{$('aiText').value=localStorage.getItem(draftKey)||'';}catch(_){$('aiText').value='';}}
 $('aiText').oninput=()=>{saveDraft();planId=null;$('aiPreview').hidden=true;};
 $('aiSaveNote').onclick=()=>run(async()=>{
   await request('api/inbox/add',{context:context(),kind:'note',title:'',content:$('aiText').value});
-  $('aiText').value='';saveDraft();planId=null;$('aiPreview').hidden=true;feedback('已保存为备注，可在此项目 Inbox 查看。');
+  $('aiText').value='';saveDraft();planId=null;$('aiPreview').hidden=true;feedback('已保存为备注，可在此项目知识库 查看。');
 });
 async function loadInbox(append=false){
   const sequence=++inboxRequestSeq;
@@ -119,7 +119,7 @@ for(const event of ['dragover','dragleave','drop'])drop.addEventListener(event,e
 $('inboxSection').addEventListener('paste',e=>{const files=[...e.clipboardData.items].filter(x=>x.kind==='file').map(x=>x.getAsFile());if(files.length){e.preventDefault();upload(files);}});
 $('inboxAdd').onclick=()=>run(async()=>{
   await request('api/inbox/add',{context:{project:$('captureProject').value},kind:$('inboxKind').value,title:$('inboxTitle').value,content:$('inboxContent').value});
-  $('inboxTitle').value='';$('inboxContent').value='';feedback('已保存到当前项目 Inbox。');await loadInbox();
+  $('inboxTitle').value='';$('inboxContent').value='';feedback('已保存到当前项目知识库。');await loadInbox();
 });
 $('inboxItems').onclick=e=>{const button=e.target.closest('[data-archive]');if(button)run(async()=>{await request('api/inbox/archive',{id:button.dataset.archive,archived:!$('inboxArchived').checked});await loadInbox();});};
 $('inboxRefresh').onclick=()=>loadInbox();$('inboxMore').onclick=()=>loadInbox(true);$('inboxArchived').onchange=()=>loadInbox();

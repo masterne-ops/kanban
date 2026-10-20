@@ -341,7 +341,7 @@ def read_state(conn: sqlite3.Connection):
 
     tasks = []
     rows = conn.execute("""
-        SELECT t.id, t.labels_json, t.task_no, t.board_key, t.title, t.descr, ty.name AS type_name,
+        SELECT t.id, t.labels_json, t.created_at, t.done_at, t.task_no, t.board_key, t.title, t.descr, ty.name AS type_name,
                t.assignee, t.priority, t.due, t.status, t.updated_at
           FROM kanban_task t
           LEFT JOIN kanban_type ty ON ty.id = t.type_id
@@ -361,6 +361,8 @@ def read_state(conn: sqlite3.Connection):
             "due": r["due"],
             "status": r["status"],
             "updated": r["updated_at"],
+            "createdAt": r["created_at"],
+            "doneAt": r["done_at"] or "",
         })
 
     chains = []
@@ -800,6 +802,7 @@ class KanbanHandler(ExtensionMixin, AuthMixin, BaseHTTPRequestHandler):
         return self._json(200, {"version": version, "numbering": {
             "boards": {b['key']: b['no'] for b in canonical['boards']},
             "tasks": {t['id']: t['no'] for t in canonical['tasks']},
+            "times": {t['id']: {"createdAt":t["createdAt"],"doneAt":t["doneAt"]} for t in canonical["tasks"]},
             "nextProjectNo": canonical['nextProjectNo'], "nextTaskNos": canonical['nextTaskNos'],
         }})
 
