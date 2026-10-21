@@ -91,7 +91,8 @@ class CaptureTest(unittest.TestCase):
         ident=json.loads(self.request('POST','/api/personal-inbox/add',{'text':'Screenshot','request_id':'archive-search','source':'web'})[2])['id']
         before=json.loads(self.request('GET','/api/personal-inbox/status')[2])['revision']
         self.db.execute("UPDATE personal_index SET ocr_text='199-50',status='ready' WHERE id=?",(ident,))
-        self.request('POST','/api/personal-inbox/archive',{'id':ident,'archived':True})
+        self.request('PUT','/api/state',{'version':0,'state':{'boards':[{'key':'project-a','label':'项目A'}],'tasks':[],'types':{}}})
+        self.request('POST','/api/personal-inbox/archive',{'id':ident,'archived':True,'project':'project-a'})
         result=json.loads(self.request('GET','/api/personal-inbox?q=199')[2])
         self.assertEqual(result['total'],1);self.assertEqual(result['items'][0]['archived'],1)
         self.assertEqual(json.loads(self.request('GET','/api/personal-inbox')[2])['total'],0)
@@ -99,6 +100,23 @@ class CaptureTest(unittest.TestCase):
         self.assertNotEqual(before,json.loads(self.request('GET','/api/personal-inbox/status')[2])['revision'])
         self.request('POST','/api/personal-inbox/archive',{'id':ident,'archived':False})
         self.assertEqual(json.loads(self.request('GET','/api/personal-inbox')[2])['total'],1)
+
+    def test_archive_requires_project_and_preserves_project_file(self):
+        self.login();token=self.issue()['token']
+        self.request('PUT','/api/state',{'version':0,'state':{'boards':[{'key':'project-a','label':'项目A'}],'tasks':[],'types':{}}})
+        c=http.client.HTTPConnection('127.0.0.1',self.server.server_port)
+        c.request('POST','/api/capture/file',b'archive original',{'Authorization':'Bearer '+token,'X-File-Name':'image.png','X-Request-Id':'archive-file'})
+        response=c.getresponse();self.assertEqual(response.status,201);ident=json.loads(response.read())['id'];c.close()
+        for payload in ({'id':ident,'archived':True},{'id':ident,'archived':True,'project':'foreign'}):
+            self.assertEqual(self.request('POST','/api/personal-inbox/archive',payload)[0],400)
+        self.assertEqual(self.db.execute('SELECT archived FROM personal_inbox WHERE id=?',(ident,)).fetchone()[0],0)
+        payload={'id':ident,'archived':True,'project':'project-a'}
+        self.assertEqual(self.request('POST','/api/personal-inbox/archive',payload)[0],200)
+        self.assertEqual(self.request('POST','/api/personal-inbox/archive',payload)[0],200)
+        items=json.loads(self.request('GET','/api/inbox?project=project-a')[2])['items'];self.assertEqual(len(items),1)
+        entry=items[0]['id'];self.assertEqual(self.request('GET','/api/inbox/file?id='+entry)[2],b'archive original')
+        self.request('POST','/api/personal-inbox/delete',{'id':ident})
+        self.assertEqual(self.request('GET','/api/inbox/file?id='+entry)[2],b'archive original')
 
     def test_cli_end_to_end(self):
         self.login();token=self.issue()['token'];root=Path(self.tmp.name)

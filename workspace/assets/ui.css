@@ -246,3 +246,9 @@ body.login-page { font-family:"PingFang SC","Microsoft YaHei",sans-serif; min-he
 
 .viewing-inbox .project-row.active,.viewing-inbox .tab.active { background:transparent; color:var(--ink); }
 .viewing-inbox #btnPersonalInbox { background:var(--soft); border-color:#b2ccff; color:var(--accent-hover); }
+
+.personal-row { flex-wrap:wrap; }
+.archive-picker { flex:0 0 100%; display:flex; align-items:flex-end; gap:8px; padding:12px 0; }
+.archive-picker label { flex:1; font-size:13px; }
+.archive-picker select { width:100%; margin-top:6px; }
+@media(max-width:800px){.archive-picker { flex-wrap:wrap; }.archive-picker label { flex-basis:100%; }}

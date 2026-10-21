@@ -24,6 +24,48 @@ def setup_inbox(conn):
       digest TEXT NOT NULL DEFAULT '',source TEXT NOT NULL,source_url TEXT NOT NULL DEFAULT '',
       request_id TEXT NOT NULL UNIQUE,fingerprint TEXT NOT NULL,created INTEGER NOT NULL,
       archived INTEGER NOT NULL DEFAULT 0);''')
+    columns={r[1] for r in conn.execute('PRAGMA table_info(personal_inbox)')}
+    for name in ('archive_project','project_entry'):
+        if name not in columns:conn.execute("ALTER TABLE personal_inbox ADD COLUMN "+name+" TEXT NOT NULL DEFAULT ''")
+
+def archive_to_project(handler,conn,payload):
+    from kanban_server import read_state
+    from kanban_extensions import setup
+    import shutil
+    if not isinstance(payload.get('archived'),bool):raise ValueError('归档状态不正确')
+    ident=bounded(payload.get('id',''),64,True)
+    item=conn.execute('SELECT * FROM personal_inbox WHERE id=?',(ident,)).fetchone()
+    if not item:raise ValueError('内容不存在，请刷新重试')
+    if not payload.get('archived'):
+        conn.execute('UPDATE personal_inbox SET archived=0 WHERE id=?',(ident,));return
+    project=bounded(payload.get('project',''),100)
+    if not project:raise ValueError('请先选择目标项目，才能归档')
+    _,state=read_state(conn)
+    if not state or not any(b['key']==project for b in state['boards']):raise ValueError('请选择当前账号下有效的目标项目')
+    setup(conn)
+    entry=item['project_entry'] or secrets.token_hex(16)
+    exists=conn.execute('SELECT id FROM project_inbox WHERE id=?',(entry,)).fetchone()
+    file=None
+    if item['kind']=='file' and not exists:
+        used=conn.execute('SELECT COALESCE(SUM(size),0) FROM project_inbox').fetchone()[0]
+        if used+item['size']>1024**3:raise ValueError('项目知识库附件空间不足')
+        root=handler._capture_root(conn).parent/'uploads';root.mkdir(exist_ok=True,mode=0o700)
+        file=root/entry
+        try:
+            shutil.copyfile(handler._capture_root(conn)/ident,file);file.chmod(0o600)
+        except Exception:
+            file.unlink(missing_ok=True);raise
+    content='\n'.join(x for x in (item['content'],item['url'],item['source_url']) if x)
+    try:
+        conn.execute('BEGIN IMMEDIATE')
+        if exists:conn.execute('UPDATE project_inbox SET project=?,context=?,archived=0 WHERE id=?',(project,json.dumps({'project':project,'personal_inbox_id':ident}),entry))
+        else:conn.execute('INSERT INTO project_inbox(id,project,kind,title,content,context,filename,size,digest,created) VALUES(?,?,?,?,?,?,?,?,?,?)',(entry,project,item['kind'],item['title'],content,json.dumps({'project':project,'personal_inbox_id':ident}),item['filename'],item['size'],item['digest'],item['created']))
+        conn.execute('UPDATE personal_inbox SET archived=1,archive_project=?,project_entry=? WHERE id=?',(project,entry,ident))
+        conn.execute('COMMIT')
+    except Exception:
+        if conn.in_transaction:conn.execute('ROLLBACK')
+        if file:file.unlink(missing_ok=True)
+        raise
 
 def bounded(value,limit,required=False):
     if not isinstance(value,str) or len(value)>limit or (required and not value.strip()):raise ValueError('内容格式不正确或过长')
@@ -68,7 +110,7 @@ class CaptureMixin:
                     return self._json(200,{'tokens':[dict(r) for r in rows]})
                 conn=self._capture_conn();query=parse_qs(urlsplit(self.path).query)
                 if path=='/api/personal-inbox/status':
-                    rows=conn.execute('SELECT p.id,p.archived,i.status,length(i.ocr_text),length(i.vector) FROM personal_inbox p LEFT JOIN personal_index i ON i.id=p.id ORDER BY p.id').fetchall()
+                    rows=conn.execute('SELECT p.id,p.archived,p.archive_project,i.status,length(i.ocr_text),length(i.vector) FROM personal_inbox p LEFT JOIN personal_index i ON i.id=p.id ORDER BY p.id').fetchall()
                     revision=hashlib.sha256(json.dumps([tuple(r) for r in rows]).encode()).hexdigest()
                     return self._json(200,{'revision':revision})
                 if path=='/api/personal-inbox/file':
@@ -139,7 +181,7 @@ class CaptureMixin:
                         conn.execute('DELETE FROM personal_inbox WHERE id=?',(row['id'],))
                     return self._json(200,{'ok':True})
                 if path=='/api/personal-inbox/archive':
-                    conn=self._capture_conn();conn.execute('UPDATE personal_inbox SET archived=? WHERE id=?',(int(bool(payload.get('archived'))),str(payload.get('id',''))))
+                    conn=self._capture_conn();archive_to_project(self,conn,payload)
                     return self._json(200,{'ok':True})
             return self._capture_store(payload)
         except (ValueError,TypeError) as error:
