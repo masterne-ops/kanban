@@ -39,3 +39,5 @@ Inbox 是独立的完整页面（`#inbox`），条目默认紧凑单行，展开
 - 接口 `/internal/kanban/process` 强制私有令牌鉴权，通过原有 SSH 隧道调用。支持 index/query/status/delete；浏览器和 Skill 不持有此凭据。
 - WeKnora 依赖 Docker 与其原有 bge-m3/Ollama。需要先启动原有服务，再重试队列；`processing` 表示已提交、等待解析完成，`ready` 表示可检索，`retry` 表示等待重试。上传不是解析完成的证明。
 - 使用腾讯官方 [WeKnora API 文档](https://github.com/Tencent/WeKnora/blob/main/website-docs/04-api/02-api-knowledge.md) 核对知识库与文件接口。
+
+搜索框有内容时，默认同时检索未归档和已归档条目；勾选「仅已归档」可缩小范围。空搜索框时默认仍只显示未归档。索引未完成时显示进度，页面每8秒检查变更并自动刷新结果，保留展开的条目。

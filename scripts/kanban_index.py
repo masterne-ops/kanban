@@ -18,7 +18,7 @@ def call(payload,timeout=100):
 
 def search(conn,q,archived):
     q=q.strip()[:500];rows=conn.execute('''SELECT p.*,i.status AS index_status,i.ocr_text,i.vector,i.external_id FROM personal_inbox p
-      LEFT JOIN personal_index i ON i.id=p.id WHERE p.archived=? ORDER BY p.created DESC,p.id DESC''',(archived,)).fetchall()
+      LEFT JOIN personal_index i ON i.id=p.id WHERE (? IS NULL OR p.archived=?) ORDER BY p.created DESC,p.id DESC''',(archived,archived)).fetchall()
     matches=[];needle=q.casefold()
     for row in rows:
         r=dict(row);r['_keyword']=needle in '\n'.join(str(r.get(k,'')) for k in ('title','content','filename','url','ocr_text')).casefold()

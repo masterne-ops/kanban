@@ -86,6 +86,20 @@ class CaptureTest(unittest.TestCase):
         self.assertEqual(self.db.execute('SELECT deleted FROM personal_index WHERE id=?',(ident,)).fetchone()[0],1)
         self.assertEqual(json.loads(self.request('GET','/api/personal-inbox?q=uniquephrase')[2])['total'],0)
 
+    def test_search_includes_archived_images_and_revision(self):
+        self.login()
+        ident=json.loads(self.request('POST','/api/personal-inbox/add',{'text':'Screenshot','request_id':'archive-search','source':'web'})[2])['id']
+        before=json.loads(self.request('GET','/api/personal-inbox/status')[2])['revision']
+        self.db.execute("UPDATE personal_index SET ocr_text='199-50',status='ready' WHERE id=?",(ident,))
+        self.request('POST','/api/personal-inbox/archive',{'id':ident,'archived':True})
+        result=json.loads(self.request('GET','/api/personal-inbox?q=199')[2])
+        self.assertEqual(result['total'],1);self.assertEqual(result['items'][0]['archived'],1)
+        self.assertEqual(json.loads(self.request('GET','/api/personal-inbox')[2])['total'],0)
+        self.assertEqual(json.loads(self.request('GET','/api/personal-inbox?q=199&archived=1')[2])['total'],1)
+        self.assertNotEqual(before,json.loads(self.request('GET','/api/personal-inbox/status')[2])['revision'])
+        self.request('POST','/api/personal-inbox/archive',{'id':ident,'archived':False})
+        self.assertEqual(json.loads(self.request('GET','/api/personal-inbox')[2])['total'],1)
+
     def test_cli_end_to_end(self):
         self.login();token=self.issue()['token'];root=Path(self.tmp.name)
         script=Path(__file__).resolve().parents[1]/'skills/kanban-inbox/scripts/inbox.py'

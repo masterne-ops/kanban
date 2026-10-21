@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, unquote, urlsplit, quote
 
 MAX_FILE=25*1024*1024
 SESSION_POST={'/api/capture-tokens','/api/personal-inbox/archive','/api/personal-inbox/delete','/api/personal-inbox/add','/api/personal-inbox/upload'}
-SESSION_GET={'/api/capture-tokens','/api/personal-inbox','/api/personal-inbox/file'}
+SESSION_GET={'/api/capture-tokens','/api/personal-inbox','/api/personal-inbox/file','/api/personal-inbox/status'}
 PUBLIC_POST={'/api/capture','/api/capture/file'}
 
 def setup_tokens(conn):
@@ -67,6 +67,10 @@ class CaptureMixin:
                     rows=conn.execute('SELECT id,name,created,expires,revoked,last_used FROM capture_token WHERE username=? ORDER BY created DESC',(self.current_user['username'],)).fetchall()
                     return self._json(200,{'tokens':[dict(r) for r in rows]})
                 conn=self._capture_conn();query=parse_qs(urlsplit(self.path).query)
+                if path=='/api/personal-inbox/status':
+                    rows=conn.execute('SELECT p.id,p.archived,i.status,length(i.ocr_text),length(i.vector) FROM personal_inbox p LEFT JOIN personal_index i ON i.id=p.id ORDER BY p.id').fetchall()
+                    revision=hashlib.sha256(json.dumps([tuple(r) for r in rows]).encode()).hexdigest()
+                    return self._json(200,{'revision':revision})
                 if path=='/api/personal-inbox/file':
                     row=conn.execute('SELECT id,filename FROM personal_inbox WHERE id=? AND kind="file"',(query.get('id',[''])[0],)).fetchone()
                     if not row:return self._json(404,{'error':'文件不存在'})
@@ -75,7 +79,8 @@ class CaptureMixin:
                 archived=int(query.get('archived',['0'])[0]=='1');offset=max(0,int(query.get('offset',['0'])[0]))
                 from kanban_index import search,ranked,call
                 q=bounded(query.get('q',[''])[0],500);mode=query.get('mode',['keyword'])[0]
-                rows=search(conn,q,archived);warning=''
+                rows=search(conn,q,None if q and not archived else archived);warning=''
+                pending=conn.execute('SELECT COUNT(*) FROM personal_inbox p LEFT JOIN personal_index i ON p.id=i.id WHERE i.status IS NULL OR i.status!="ready"').fetchone()[0]
             # Remote search must not hold the shared database lock.
             if q and mode=='semantic':
                 try:
@@ -87,7 +92,7 @@ class CaptureMixin:
             total=len(rows);rows=rows[offset:offset+100]
             for row in rows:
                 for key in ('vector','external_id','_keyword','fingerprint','request_id','digest'):row.pop(key,None)
-            return self._json(200,{'items':rows,'more':offset+100<total,'total':total,'username':self.current_user['username'],'warning':warning})
+            return self._json(200,{'items':rows,'more':offset+100<total,'total':total,'username':self.current_user['username'],'warning':warning,'pending':pending})
         except (ValueError,TypeError):return self._json(400,{'error':'请求格式不正确'})
         except Exception:return self._json(500,{'error':'读取失败，请重试'})
 
