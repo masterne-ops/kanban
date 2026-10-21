@@ -7,7 +7,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit, quote
 
 MAX_FILE=25*1024*1024
-SESSION_POST={'/api/capture-tokens','/api/personal-inbox/archive','/api/personal-inbox/add','/api/personal-inbox/upload'}
+SESSION_POST={'/api/capture-tokens','/api/personal-inbox/archive','/api/personal-inbox/delete','/api/personal-inbox/add','/api/personal-inbox/upload'}
 SESSION_GET={'/api/capture-tokens','/api/personal-inbox','/api/personal-inbox/file'}
 PUBLIC_POST={'/api/capture','/api/capture/file'}
 
@@ -112,6 +112,13 @@ class CaptureMixin:
                     secret='kbi_'+secrets.token_urlsafe(32);ident=secrets.token_hex(12);now=int(time.time());expires=now+90*86400
                     conn.execute('INSERT INTO capture_token(hash,id,username,name,created,expires) VALUES(?,?,?,?,?,?)',(hashlib.sha256(secret.encode()).hexdigest(),ident,self.current_user['username'],name,now,expires))
                     return self._json(200,{'token':secret,'id':ident,'username':self.current_user['username'],'expires':expires,'scope':'inbox:write'})
+                if path=='/api/personal-inbox/delete':
+                    conn=self._capture_conn()
+                    row=conn.execute('SELECT id,kind FROM personal_inbox WHERE id=?',(str(payload.get('id','')),)).fetchone()
+                    if row:
+                        if row['kind']=='file':(self._capture_root(conn)/row['id']).unlink(missing_ok=True)
+                        conn.execute('DELETE FROM personal_inbox WHERE id=?',(row['id'],))
+                    return self._json(200,{'ok':True})
                 if path=='/api/personal-inbox/archive':
                     conn=self._capture_conn();conn.execute('UPDATE personal_inbox SET archived=? WHERE id=?',(int(bool(payload.get('archived'))),str(payload.get('id',''))))
                     return self._json(200,{'ok':True})

@@ -208,3 +208,6 @@ body.login-page { font-family:"PingFang SC","Microsoft YaHei",sans-serif; min-he
 #personalInboxFeedback:empty { display:none; }
 #personalItems { margin-top:12px; }
 #personalFiles { max-width:100%; }
+
+.inbox-meta .inbox-delete { color:#b42318; }
+.inbox-meta > span:first-child { flex:1; min-width:0; }

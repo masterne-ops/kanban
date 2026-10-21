@@ -53,6 +53,24 @@ class CaptureTest(unittest.TestCase):
         self.request('POST','/api/accounts',{'action':'enable','username':'alice'})
         self.assertEqual(self.bearer(token,'/api/capture/identity')[0],401)
 
+    def test_delete_owned_files_and_isolation(self):
+        self.login();admin=self.cookie
+        self.request('POST','/api/accounts',{'action':'create','username':'alice','password':'strong-test-pass'})
+        self.login_user('alice','strong-test-pass');token=self.issue()['token']
+        c=http.client.HTTPConnection('127.0.0.1',self.server.server_port)
+        c.request('POST','/api/capture/file',b'original file',{'Authorization':'Bearer '+token,'X-File-Name':'sample.txt','X-Request-Id':'delete-file'})
+        response=c.getresponse();self.assertEqual(response.status,201);ident=json.loads(response.read())['id'];c.close()
+        files=list(Path(self.tmp.name).rglob(ident));self.assertEqual(len(files),1)
+        alice=self.cookie;self.username='admin';self.cookie=admin
+        self.assertEqual(self.request('POST','/api/personal-inbox/delete',{'id':ident})[0],200)
+        self.assertTrue(files[0].exists())
+        self.username='alice';self.cookie=alice
+        self.assertEqual(self.bearer(token,'/api/personal-inbox/delete',{'id':ident})[0],401)
+        self.assertEqual(self.request('POST','/api/personal-inbox/delete',{'id':ident})[0],200)
+        self.assertFalse(files[0].exists())
+        self.assertEqual(self.request('GET','/api/personal-inbox/file?id='+ident)[0],404)
+        self.assertEqual(json.loads(self.request('GET','/api/personal-inbox')[2])['items'],[])
+
     def test_cli_end_to_end(self):
         self.login();token=self.issue()['token'];root=Path(self.tmp.name)
         script=Path(__file__).resolve().parents[1]/'skills/kanban-inbox/scripts/inbox.py'
