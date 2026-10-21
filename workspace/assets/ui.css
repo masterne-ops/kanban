@@ -211,3 +211,38 @@ body.login-page { font-family:"PingFang SC","Microsoft YaHei",sans-serif; min-he
 
 .inbox-meta .inbox-delete { color:#b42318; }
 .inbox-meta > span:first-child { flex:1; min-width:0; }
+
+.personal-page { max-width:1400px; margin:0 auto; }
+.personal-page-head { display:flex; align-items:center; gap:16px; margin-bottom:20px; }
+.personal-page-head h1 { font-size:24px; margin:0; flex:1; }
+.personal-page-head #inboxProjects { display:none; }
+.personal-compose { margin:20px 0; }
+.personal-compose > summary { color:var(--accent-hover); cursor:pointer; font-weight:600; }
+.personal-compose textarea { width:100%; box-sizing:border-box; min-height:90px; margin:12px 0; padding:12px; border:1px solid var(--line); border-radius:8px; font:inherit; }
+.personal-page #personalConnections { margin:16px 0; }
+.personal-page input,.personal-page select { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; min-height:40px; box-sizing:border-box; }
+.personal-page #captureTokenName,.personal-page #captureTokenSecret { width:100%; margin:8px 0; }
+.personal-page label { display:block; }
+.personal-search { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:20px 0 12px; }
+.personal-search > label:first-child { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+.personal-search input[type=search] { flex:1; min-width:180px; background:white; }
+.personal-search label:last-child { display:flex; gap:6px; align-items:center; }
+.personal-search input[type=checkbox] { min-height:0; }
+.personal-row { display:flex; align-items:flex-start; border-bottom:1px solid #eaecf0; background:white; padding:0 12px; }
+.personal-row:first-child { border-top:1px solid #eaecf0; }
+.personal-row > details { flex:1; min-width:0; }
+.personal-row > details > summary { display:flex; align-items:center; gap:12px; min-height:42px; cursor:pointer; list-style:none; }
+.personal-kind,.personal-index,.personal-row time { font-size:12px; color:var(--muted); flex-shrink:0; }
+.personal-title { font-size:14px; font-weight:500; width:25%; min-width:100px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.personal-preview { flex:1; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
+.personal-row-actions { display:flex; gap:4px; margin-left:12px; padding:4px 0; }
+.personal-row-actions .btn { min-height:32px; font-size:12px; padding:4px 8px; }
+.personal-row-actions .inbox-delete { color:#b42318; }
+.personal-detail { padding:8px 0 20px; max-width:85ch; }
+.personal-detail p { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.75; }
+#personalFeedback { color:var(--muted); font-size:13px; }
+#personalFeedback:empty { display:none; }
+@media(max-width:800px) { .personal-page-head #inboxProjects { display:block; } .personal-page-head { gap:8px; } .personal-page-head h1 { font-size:22px; } .personal-preview,.personal-index { display:none; } .personal-title { flex:1; width:auto; min-width:0; } .personal-row > details > summary { gap:8px; min-height:48px; } .personal-row { padding:0 8px; } .personal-row time { display:none; } .personal-row-actions .btn { min-height:40px; } }
+
+.viewing-inbox .project-row.active,.viewing-inbox .tab.active { background:transparent; color:var(--ink); }
+.viewing-inbox #btnPersonalInbox { background:var(--soft); border-color:#b2ccff; color:var(--accent-hover); }

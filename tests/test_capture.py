@@ -71,6 +71,21 @@ class CaptureTest(unittest.TestCase):
         self.assertEqual(self.request('GET','/api/personal-inbox/file?id='+ident)[0],404)
         self.assertEqual(json.loads(self.request('GET','/api/personal-inbox')[2])['items'],[])
 
+    def test_search_keywords_ocr_and_semantic_fallback(self):
+        from unittest.mock import patch
+        self.login()
+        ident=json.loads(self.request('POST','/api/personal-inbox/add',{'text':'Project launch next Tuesday','request_id':'search1','source':'web'})[2])['id']
+        self.db.execute("UPDATE personal_index SET ocr_text='chat transcript uniquephrase',status='ready' WHERE id=?",(ident,))
+        for q in ('Tuesday','uniquephrase'):
+            result=json.loads(self.request('GET','/api/personal-inbox?q='+q)[2]);self.assertEqual(result['total'],1)
+            self.assertNotIn('vector',result['items'][0]);self.assertNotIn('external_id',result['items'][0])
+        self.assertEqual(json.loads(self.request('GET','/api/personal-inbox?q=absent')[2])['items'],[])
+        with patch('kanban_index.call',side_effect=OSError('offline')):
+            result=json.loads(self.request('GET','/api/personal-inbox?q=Tuesday&mode=semantic')[2]);self.assertEqual(result['total'],1);self.assertTrue(result['warning'])
+        self.request('POST','/api/personal-inbox/delete',{'id':ident})
+        self.assertEqual(self.db.execute('SELECT deleted FROM personal_index WHERE id=?',(ident,)).fetchone()[0],1)
+        self.assertEqual(json.loads(self.request('GET','/api/personal-inbox?q=uniquephrase')[2])['total'],0)
+
     def test_cli_end_to_end(self):
         self.login();token=self.issue()['token'];root=Path(self.tmp.name)
         script=Path(__file__).resolve().parents[1]/'skills/kanban-inbox/scripts/inbox.py'

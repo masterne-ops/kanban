@@ -255,7 +255,7 @@
   <div class="sidebar-footer"><button type="button" class="btn" id="btnPersonalInbox">我的 Inbox</button><button type="button" class="btn" id="btnSettings">设置</button><button type="button" class="btn" id="btnAddBoard">＋ 新增项目</button></div>
 </aside>
 <div class="sidebar-backdrop" id="projectBackdrop"></div>
-<main class="workspace" id="workspace">
+<main class="workspace" id="workspace"><div id="projectWorkspace">
 <div class="banner" id="banner"></div>
 <header>
   <div class="project-heading"><button type="button" class="btn project-toggle" id="toggleProjects" aria-expanded="false" aria-controls="projectSidebar">项目</button><h1 id="currentProjectTitle">全部任务</h1></div>
@@ -283,6 +283,11 @@
 <div class="board" id="board"></div>
 <details class="hint"><summary>使用说明与数据保存</summary><p>点标签片或顶部下拉筛选（「全部」清除筛选）。点末尾「＋ 标签」可手动新增，鼠标放到标签片上出现 × 可删除（标签下若有任务，任务会保留、只去掉该标签）。「全部」视图下新增时可选择所属项目；删除标签会从所有项目移除。项目导航底部「＋ 新增项目」可新增项目，项目名称旁的 × 可删除；删除项目后任务会变成「未分类」，只在「全部」视图显示。卡片上的「拆解」用来把复杂任务拆成支线 → 节点 → 任务。项目从 #0 开始编号，每个项目的任务从 #0 独立编号；删除后不回收编号。电脑可拖拽卡片换列，手机可用卡片上的状态下拉。弹窗 Esc 关闭，任务编辑可按 Ctrl/Cmd+Enter 保存。数据保存在看板服务器数据库（右上角显示保存状态），多个窗口会自动同步；导入会先下载当前备份。</p></details>
 
+</div><section id="personalInboxMask" class="personal-page" hidden aria-labelledby="personalInboxTitle"><div class="personal-page-head"><button type="button" class="btn" id="inboxProjects">项目</button><h1 id="personalInboxTitle">我的 Inbox</h1><button type="button" class="btn" id="personalInboxClose">返回看板</button></div><p class="settings-note" id="personalInboxOwner"></p>
+<p class="settings-note">随手收下文字、链接、图片和文件。不必先选项目，以后再整理。</p>
+<details class="personal-compose"><summary>收集新内容</summary><label for="personalText">快速收集</label><textarea id="personalText" maxlength="100000" placeholder="写下想法、粘贴链接或聊天摘录…"></textarea><div class="capture-actions"><button class="btn primary" type="button" id="personalAdd">收进 Inbox</button><label class="btn" for="personalFiles">添加文件或图片<input type="file" multiple id="personalFiles"></label></div>
+</details><details id="personalConnections"><summary>Agent / Skill 接入与投递令牌</summary><p class="settings-note">创建专用令牌后，Agent只能向你的Inbox写入，不能读取看板或访问其他账号。令牌有效期90天，支持随时停用。</p><label for="captureTokenName">令牌名称</label><input id="captureTokenName" maxlength="80" placeholder="例如：我的电脑、工作Agent"><button class="btn" type="button" id="captureTokenCreate">创建投递令牌</button><div id="captureTokenResult" hidden><p class="settings-note">完整令牌只显示这一次。请保存到Agent的本地配置，不要发到群聊或代码仓库。</p><label for="captureTokenSecret">新令牌</label><input id="captureTokenSecret" readonly type="password" autocomplete="off"><button type="button" class="btn" id="captureTokenReveal">显示令牌</button></div><div id="captureTokenList"></div></details>
+<p class="settings-note" id="personalFeedback" role="status"></p><div class="personal-search"><label for="personalSearch">搜索 Inbox</label><input type="search" id="personalSearch" maxlength="500" placeholder="搜索文字、文件名、链接或图片内容…" autocomplete="off"><select id="personalSearchMode" aria-label="搜索方式"><option value="keyword">关键词</option><option value="semantic">语义检索</option></select><button class="btn" id="personalRefresh" type="button">刷新</button><label><input type="checkbox" id="personalArchived" style="width:auto"> 已归档</label></div><div id="personalItems"></div><button type="button" class="btn" id="personalMore" hidden>加载更多</button></section>
 </main>
 </div>
 
@@ -404,11 +409,6 @@
 </div>
 
 
-<div class="mask" id="personalInboxMask"><section class="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="personalInboxTitle"><div class="settings-head"><h2 id="personalInboxTitle">我的 Inbox</h2><button type="button" class="btn" id="personalInboxClose">完成</button></div><p class="settings-note" id="personalInboxOwner"></p>
-<p class="settings-note">随手收下文字、链接、图片和文件。不必先选项目，以后再整理。</p>
-<label for="personalText">快速收集</label><textarea id="personalText" maxlength="100000" placeholder="写下想法、粘贴链接或聊天摘录…"></textarea><div class="capture-actions"><button class="btn primary" type="button" id="personalAdd">收进 Inbox</button><label class="btn" for="personalFiles">添加文件或图片<input type="file" multiple id="personalFiles"></label></div>
-<details id="personalConnections"><summary>Agent / Skill 接入与投递令牌</summary><p class="settings-note">创建专用令牌后，Agent只能向你的Inbox写入，不能读取看板或访问其他账号。令牌有效期90天，支持随时停用。</p><label for="captureTokenName">令牌名称</label><input id="captureTokenName" maxlength="80" placeholder="例如：我的电脑、工作Agent"><button class="btn" type="button" id="captureTokenCreate">创建投递令牌</button><div id="captureTokenResult" hidden><p class="settings-note">完整令牌只显示这一次。请保存到Agent的本地配置，不要发到群聊或代码仓库。</p><label for="captureTokenSecret">新令牌</label><input id="captureTokenSecret" readonly type="password" autocomplete="off"><button type="button" class="btn" id="captureTokenReveal">显示令牌</button></div><div id="captureTokenList"></div></details>
-<p class="settings-note" id="personalFeedback" role="status"></p><div class="capture-actions"><button class="btn" id="personalRefresh" type="button">刷新</button><label><input type="checkbox" id="personalArchived" style="width:auto"> 已归档</label></div><div id="personalItems"></div><button type="button" class="btn" id="personalMore" hidden>加载更多</button></section></div>
 <div class="mask" id="readmeMask"><section class="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="readmeTitle"><div class="settings-head"><h2 id="readmeTitle">项目 README</h2><button type="button" class="btn" id="readmeClose">完成</button></div><label for="readmeProject">项目</label><select id="readmeProject"></select><label for="readmeText">项目说明</label><textarea id="readmeText" maxlength="100000" style="min-height:320px;line-height:1.8" placeholder="写下项目介绍、目标、范围、重要链接和工作约定…"></textarea><p id="readmeStatus" role="status" class="settings-note"></p><div class="capture-actions"><button type="button" class="btn primary" id="readmeSave">保存</button><button type="button" class="btn" id="readmeDraft">下载草稿</button><button type="button" class="btn" id="readmeReload">重新载入</button></div></section></div>
 <div class="mask capture-mask" id="captureMask"><section class="modal capture-modal" role="dialog" aria-modal="true" aria-labelledby="captureTitle">
   <div class="capture-head"><h2 id="captureTitle">项目记录</h2><button type="button" class="btn" id="captureClose">关闭</button></div>
@@ -1835,6 +1835,7 @@ async function boot(){
     currentUsername = me.username;
     try{boardView=localStorage.getItem(viewPreferenceKey())==='list'?'list':'cards';}catch(_){}
     isAdmin = me.isAdmin;
+    document.dispatchEvent(new Event("kanban:authenticated"));
     RECOVERY_KEY = 'kanban-unsaved-v1:' + location.pathname + ':' + currentUsername;
     // Only admin may recover a draft from the previous single-user installation.
     if (isAdmin) {

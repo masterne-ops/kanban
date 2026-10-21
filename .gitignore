@@ -18,3 +18,7 @@ deepseek-config.json
 
 **/personal-uploads/
 /dist/
+
+inbox-index.json
+kanban-inbox.json
+kanban-weknora.key

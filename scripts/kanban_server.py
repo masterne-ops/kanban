@@ -886,6 +886,8 @@ def main() -> int:
     backup_stop = threading.Event()
     backup_thread = threading.Thread(target=backup_loop, daemon=True)
     backup_thread.start()
+    from kanban_index import start as start_inbox_index
+    start_inbox_index(httpd,backup_stop)
     version, state = read_state(conn)
     url = f"http://{args.host}:{port}/"
     print("=" * 46)

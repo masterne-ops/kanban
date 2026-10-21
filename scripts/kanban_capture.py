@@ -36,7 +36,7 @@ def valid_url(value):
 
 class CaptureMixin:
     def _capture_conn(self):
-        conn=self._workspace_conn();setup_inbox(conn);return conn
+        conn=self._workspace_conn();setup_inbox(conn);from kanban_index import setup;setup(conn);return conn
 
     def _capture_root(self,conn):
         return Path(conn.execute('PRAGMA database_list').fetchone()[2]).parent/'personal-uploads'
@@ -73,8 +73,21 @@ class CaptureMixin:
                     content=(self._capture_root(conn)/row['id']).read_bytes()
                     return self._send(200,content,'application/octet-stream',{'Content-Disposition':"attachment; filename*=UTF-8''"+quote(row['filename']),'Content-Security-Policy':"sandbox; default-src 'none'"})
                 archived=int(query.get('archived',['0'])[0]=='1');offset=max(0,int(query.get('offset',['0'])[0]))
-                rows=conn.execute('SELECT id,kind,title,content,url,filename,size,source,source_url,created,archived FROM personal_inbox WHERE archived=? ORDER BY created DESC,id DESC LIMIT 101 OFFSET ?',(archived,offset)).fetchall()
-                return self._json(200,{'items':[dict(r) for r in rows[:100]],'more':len(rows)>100,'username':self.current_user['username']})
+                from kanban_index import search,ranked,call
+                q=bounded(query.get('q',[''])[0],500);mode=query.get('mode',['keyword'])[0]
+                rows=search(conn,q,archived);warning=''
+            # Remote search must not hold the shared database lock.
+            if q and mode=='semantic':
+                try:
+                    owner='admin' if self.current_user['username']=='admin' else self.current_user['workspace']
+                    result=call({'action':'query','owner':owner,'query':q},timeout=20)
+                    rows=ranked(rows,result);warning=result.get('warning','')
+                except Exception:rows=[r for r in rows if r['_keyword']];warning='语义检索暂不可用，已使用关键词搜索。'
+            elif q:rows=[r for r in rows if r['_keyword']]
+            total=len(rows);rows=rows[offset:offset+100]
+            for row in rows:
+                for key in ('vector','external_id','_keyword','fingerprint','request_id','digest'):row.pop(key,None)
+            return self._json(200,{'items':rows,'more':offset+100<total,'total':total,'username':self.current_user['username'],'warning':warning})
         except (ValueError,TypeError):return self._json(400,{'error':'请求格式不正确'})
         except Exception:return self._json(500,{'error':'读取失败，请重试'})
 
@@ -117,6 +130,7 @@ class CaptureMixin:
                     row=conn.execute('SELECT id,kind FROM personal_inbox WHERE id=?',(str(payload.get('id','')),)).fetchone()
                     if row:
                         if row['kind']=='file':(self._capture_root(conn)/row['id']).unlink(missing_ok=True)
+                        conn.execute('UPDATE personal_index SET deleted=1,status="pending",retry_at=0,ocr_text="",vector="" WHERE id=?',(row['id'],))
                         conn.execute('DELETE FROM personal_inbox WHERE id=?',(row['id'],))
                     return self._json(200,{'ok':True})
                 if path=='/api/personal-inbox/archive':
@@ -161,4 +175,5 @@ class CaptureMixin:
             except Exception:
                 if size:file.unlink(missing_ok=True)
                 raise
+            conn.execute('INSERT OR IGNORE INTO personal_index(id) VALUES(?)',(ident,))
         return self._json(201,{'ok':True,'id':ident,'username':self.current_user['username'],'scope':'inbox:write'})
