@@ -252,3 +252,11 @@ body.login-page { font-family:"PingFang SC","Microsoft YaHei",sans-serif; min-he
 .archive-picker label { flex:1; font-size:13px; }
 .archive-picker select { width:100%; margin-top:6px; }
 @media(max-width:800px){.archive-picker { flex-wrap:wrap; }.archive-picker label { flex-basis:100%; }}
+
+@media(min-width:801px){
+ .sidebar-close { display:inline-flex; align-items:center; justify-content:center; min-height:36px; padding:4px 8px; border:1px solid var(--line); border-radius:6px; background:white; color:var(--muted); font:inherit; font-size:13px; cursor:pointer; }
+ .sidebar-brand { gap:8px; padding:0; }
+ body.sidebar-collapsed .app-shell { grid-template-columns:minmax(0,1fr); }
+ body.sidebar-collapsed .project-sidebar { display:none; }
+ body.sidebar-collapsed .project-toggle,body.sidebar-collapsed .personal-page-head #inboxProjects { display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }
+}

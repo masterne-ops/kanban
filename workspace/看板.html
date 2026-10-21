@@ -1089,10 +1089,22 @@ function renderProjects(){
   document.getElementById('projectTotal').textContent = data.boards.length + ' 个';
 }
 const projectMedia = window.matchMedia('(max-width: 800px)');
+function syncSidebarControls(){
+ const expanded=projectMedia.matches?document.body.classList.contains('projects-open'):!document.body.classList.contains('sidebar-collapsed');
+ for(const id of ['toggleProjects','inboxProjects']){const button=document.getElementById(id);if(button){button.setAttribute('aria-expanded',String(expanded));button.setAttribute('aria-controls','projectSidebar');button.setAttribute('aria-label','展开侧边栏');}}
+ document.getElementById('closeProjects').textContent=projectMedia.matches?'关闭':'收起';
+ document.getElementById('closeProjects').setAttribute('aria-label',projectMedia.matches?'关闭侧边栏':'收起侧边栏');
+}
+function setSidebarCollapsed(collapsed){
+ document.body.classList.toggle('sidebar-collapsed',collapsed);
+ try{localStorage.setItem('kanban-sidebar:'+currentUsername,collapsed?'collapsed':'expanded');}catch(_){}
+ syncSidebarControls();
+}
+function openProjects(){if(projectMedia.matches)setProjectsOpen(true);else{setSidebarCollapsed(false);document.getElementById('projectSearch').focus();}}
 function setProjectsOpen(open){
   open = open && projectMedia.matches;
   document.body.classList.toggle('projects-open', open);
-  document.getElementById('toggleProjects').setAttribute('aria-expanded', String(open));
+  syncSidebarControls();
   document.getElementById('workspace').inert = open;
   const sidebar = document.getElementById('projectSidebar');
   if (open) { sidebar.setAttribute('role', 'dialog'); sidebar.setAttribute('aria-modal', 'true'); document.getElementById('projectSearch').focus(); }
@@ -1100,8 +1112,8 @@ function setProjectsOpen(open){
 }
 document.getElementById('projectSearch').addEventListener('input', renderProjects);
 document.getElementById('btnAddBoard').onclick = () => { addBoard(); setProjectsOpen(false); };
-document.getElementById('toggleProjects').onclick = () => setProjectsOpen(true);
-function closeProjects(){ setProjectsOpen(false); document.getElementById('toggleProjects').focus(); }
+document.getElementById('toggleProjects').onclick = openProjects;
+function closeProjects(){if(projectMedia.matches)setProjectsOpen(false);else setSidebarCollapsed(true);document.getElementById(document.body.classList.contains('viewing-inbox')?'inboxProjects':'toggleProjects').focus();}
 document.getElementById('closeProjects').onclick = closeProjects;
 document.getElementById('projectBackdrop').onclick = closeProjects;
 projectMedia.addEventListener('change', () => setProjectsOpen(false));
@@ -1835,6 +1847,8 @@ async function boot(){
     currentUsername = me.username;
     try{boardView=localStorage.getItem(viewPreferenceKey())==='list'?'list':'cards';}catch(_){}
     isAdmin = me.isAdmin;
+    try{document.body.classList.toggle('sidebar-collapsed',localStorage.getItem('kanban-sidebar:'+currentUsername)==='collapsed');}catch(_){}
+    syncSidebarControls();
     document.dispatchEvent(new Event("kanban:authenticated"));
     RECOVERY_KEY = 'kanban-unsaved-v1:' + location.pathname + ':' + currentUsername;
     // Only admin may recover a draft from the previous single-user installation.
