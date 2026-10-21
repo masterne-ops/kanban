@@ -1,4 +1,4 @@
-const CACHE='kanban-capture-v1';
+const CACHE='kanban-capture-v2';
 const SHELL=['./','app.js','app.css','icon.svg','icon-180.png','icon-192.png','icon-512.png','manifest.webmanifest'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL)));});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('kanban-capture-')&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()));});
