@@ -118,6 +118,16 @@ class CaptureTest(unittest.TestCase):
         self.request('POST','/api/personal-inbox/delete',{'id':ident})
         self.assertEqual(self.request('GET','/api/inbox/file?id='+entry)[2],b'archive original')
 
+    def test_mobile_capture_shell_and_assets(self):
+        status,headers,body=self.request('GET','/capture/')
+        self.assertEqual(status,200);self.assertIn('Inbox'.encode(),body)
+        status,headers,body=self.request('GET','/capture/manifest.webmanifest')
+        self.assertEqual(status,200);manifest=json.loads(body);self.assertEqual(manifest['display'],'standalone');self.assertEqual(manifest['scope'],'./')
+        self.assertEqual(self.request('GET','/capture/icon-180.png')[0],200)
+        self.assertEqual(self.request('GET','/capture/sw.js')[0],200)
+        self.assertEqual(self.request('GET','/capture/../../scripts/kanban_auth.py')[0],404)
+        self.assertEqual(self.request('POST','/api/personal-inbox/add',{'text':'unauthenticated','request_id':'mobile-bad'})[0],401)
+
     def test_cli_end_to_end(self):
         self.login();token=self.issue()['token'];root=Path(self.tmp.name)
         script=Path(__file__).resolve().parents[1]/'skills/kanban-inbox/scripts/inbox.py'

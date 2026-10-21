@@ -721,6 +721,13 @@ class KanbanHandler(CaptureMixin, ExtensionMixin, AuthMixin, BaseHTTPRequestHand
 
     def do_GET(self):
         path = urlsplit(self.path).path
+        if path == '/capture':
+            return self._send(302,b'','text/plain',{'Location':'capture/'})
+        if path.startswith('/capture/'):
+            name=path[len('/capture/'):] or 'index.html'
+            types={'index.html':'text/html; charset=utf-8','app.js':'text/javascript; charset=utf-8','sw.js':'text/javascript; charset=utf-8','app.css':'text/css; charset=utf-8','manifest.webmanifest':'application/manifest+json','icon.svg':'image/svg+xml','icon-180.png':'image/png','icon-192.png':'image/png','icon-512.png':'image/png'}
+            if name not in types:return self._json(404,{'error':'页面不存在'})
+            return self._send(200,(BASE_DIR/'workspace'/'capture'/name).read_bytes(),types[name])
         if path == "/login":
             return self._send(200, (BASE_DIR / "workspace" / "login.html").read_bytes(), "text/html; charset=utf-8")
         if path in ('/assets/ai.js', '/assets/ai.css', '/assets/ui.js', '/assets/ui.css', '/assets/readme.js', '/assets/inbox.js'):
