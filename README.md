@@ -60,3 +60,9 @@ python3 -m unittest discover -s tests
 覆盖认证、会话持久化、登录限制、版本冲突、数据校验、多账号隔离、权限、停用／启用、重置密码及编号规则。
 
 AI 配置、Inbox 存储及验收状态见 [AI 与 Inbox 说明](docs/AI改造进度.md)。
+
+## CLI 与 Agent 集成
+
+主要功能可通过统一 `kanban` CLI 操作，默认输出 JSON。运行 `python3 cli/install.py` 安装，`kanban schema` 查看机器可读命令说明。项目、任务、标签、支线、节点、子任务、Inbox、项目知识库、README、账号及导入导出均有对应命令。
+
+完整用法见 [CLI 与 Harness 接入](docs/CLI与Harness接入.md)，`cli/plugin_example.py` 提供 subprocess 适配示例。原有只投递的 Inbox Skill 仍可独立使用。
