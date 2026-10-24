@@ -111,10 +111,17 @@ def ensure_labels(conn):
             conn.execute('UPDATE kanban_task SET labels_json=? WHERE id=?',(json.dumps([row[1]],ensure_ascii=False),row[0]))
 
 
+def ensure_project_links(conn):
+    columns={r[1] for r in conn.execute('PRAGMA table_info(kanban_board)')}
+    for name in ('local_path','github_url'):
+        if name not in columns:conn.execute("ALTER TABLE kanban_board ADD COLUMN "+name+" TEXT NOT NULL DEFAULT ''")
+
+
 def init_db(conn: sqlite3.Connection, db_path: Path, seed_defaults=True) -> None:
     ver = conn.execute("PRAGMA user_version").fetchone()[0]
     if ver >= SCHEMA_VERSION:
         ensure_labels(conn)
+        ensure_project_links(conn)
         return
     if not DDL_FILE.exists():
         sys.exit(f"[ERROR] 缺少建表脚本：{DDL_FILE}")
@@ -169,6 +176,7 @@ def init_db(conn: sqlite3.Connection, db_path: Path, seed_defaults=True) -> None
             _meta_set(conn, "task_seq", seq)
 
     ensure_labels(conn)
+    ensure_project_links(conn)
     migrate_numbering(conn)
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     print(f"[init] 数据库结构已初始化 v{SCHEMA_VERSION} -> {db_path}")
@@ -325,13 +333,13 @@ def read_state(conn: sqlite3.Connection):
         return version, None
 
     board_rows = conn.execute(
-        "SELECT key, label FROM kanban_board WHERE key <> ? "
+        "SELECT key, label, local_path, github_url FROM kanban_board WHERE key <> ? "
         "ORDER BY sort_order, key",
         (UNCATEGORIZED_KEY,),
     ).fetchall()
     boards = [r["key"] for r in board_rows]
     project_nos, next_project_no, next_task_nos = numbering_metadata(conn)
-    board_list = [{"key": r["key"], "label": r["label"], "no": project_nos[r["key"]]} for r in board_rows]
+    board_list = [{"key": r["key"], "label": r["label"], "no": project_nos[r["key"]], "localPath":r["local_path"], "githubUrl":r["github_url"]} for r in board_rows]
     types = {b: [] for b in boards}
     deleted = {b: [] for b in boards}
     for r in conn.execute(
@@ -458,6 +466,7 @@ def write_state(conn: sqlite3.Connection, state: dict) -> int:
     raw_boards = state.get("boards")
     reconcile_boards = isinstance(raw_boards, list)
     incoming_boards: list[tuple[str, str]] = []
+    project_links = {}
     if reconcile_boards:
         seen_boards: set[str] = set()
         for raw_board in raw_boards:
@@ -470,6 +479,12 @@ def write_state(conn: sqlite3.Connection, state: dict) -> int:
                 continue
             seen_boards.add(key)
             incoming_boards.append((key, label[:80]))
+            project_links[key]={}
+            for field,column,limit in (('localPath','local_path',4096),('githubUrl','github_url',2048)):
+                if field in raw_board:
+                    value=raw_board[field]
+                    if not isinstance(value,str) or len(value)>limit or any(ord(c)<32 for c in value):raise ValueError('项目路径或地址格式不正确')
+                    project_links[key][column]=value.strip()
 
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
@@ -511,6 +526,9 @@ def write_state(conn: sqlite3.Connection, state: dict) -> int:
                     "label = excluded.label, sort_order = excluded.sort_order",
                     (key, label, order),
                 )
+                # Omitted fields from old clients must never clear maintained addresses.
+                for column,value in project_links[key].items():
+                    conn.execute('UPDATE kanban_board SET '+column+'=? WHERE key=?',(value,key))
             boards = [k for k, _ in incoming_boards]
 
         # 任务上的板块如果已经不存在，就落到「未分类」（board 为空），类型清空。

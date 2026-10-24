@@ -312,7 +312,7 @@
     </section>
     <section id="deepseekSettings" role="tabpanel" aria-labelledby="settingsAiTab" hidden><h3>AI 设置</h3><p class="settings-note">DeepSeek 由服务器调用，供各账号使用。整理文字时会发送所选项目和层级的上下文；Inbox 附件不会自动发送。</p><p id="deepseekStatus" class="settings-note" role="status"></p>
       <form id="deepseekForm"><label for="deepseekModel">模型</label><select id="deepseekModel"><option value="deepseek-flash">DeepSeek Flash</option><option value="deepseek-v4-pro">DeepSeek V4 Pro</option></select><label for="deepseekKey">DeepSeek API Key</label><input id="deepseekKey" type="password" autocomplete="new-password" maxlength="256" required placeholder="仅保存到服务器，不会回显"><div class="capture-actions"><button class="btn" type="submit">保存 AI 配置</button></div></form></section>
-    <section id="settingsWorkspace" role="tabpanel" aria-labelledby="settingsWorkspaceTab"><h3>项目名称</h3><p class="settings-note">修改名称后，项目中的任务保持不变。</p>
+    <section id="settingsWorkspace" role="tabpanel" aria-labelledby="settingsWorkspaceTab"><h3>项目信息</h3>
     <div id="projectSettings"></div>
     <h3>标签名称</h3><p class="settings-note">同名标签统一管理，修改后会同步更新所有项目和任务上的标签。</p>
     <div id="labelSettings"></div>
@@ -581,7 +581,7 @@ function normalizeBoards(raw){
     const label = String(b.label ?? '').trim();
     if (!/^[A-Za-z0-9._:-]{1,80}$/.test(key) || !label || seen.has(key)) return;
     seen.add(key);
-    out.push({ key, label: label.slice(0, 80), no: Number.isInteger(b.no) && b.no >= 0 ? b.no : null });
+    out.push({ key, label: label.slice(0, 80), localPath: String(b.localPath ?? ''), githubUrl: String(b.githubUrl ?? ''), no: Number.isInteger(b.no) && b.no >= 0 ? b.no : null });
   });
   return out;
 }
@@ -1003,7 +1003,7 @@ document.getElementById('accountList').addEventListener('click', async e => {
 });
 
 function renderSettings(){
-  document.getElementById('projectSettings').innerHTML = data.boards.map(b => `<form class="rename-row" data-project-key="${esc(b.key)}"><input aria-label="项目名称 ${esc(b.label)}" value="${esc(b.label)}" maxlength="80" required><button class="btn" type="submit">保存</button></form>`).join('') || '<p class="settings-note">还没有项目，请从项目导航新增。</p>';
+  document.getElementById('projectSettings').innerHTML = data.boards.map(b => `<form class="rename-row project-settings-row" data-project-key="${esc(b.key)}"><label>项目名称<input name="label" aria-label="项目名称 ${esc(b.label)}" value="${esc(b.label)}" maxlength="80" required></label><label>本地文件夹地址<input name="localPath" aria-label="本地文件夹地址 ${esc(b.label)}" value="${esc(b.localPath||'')}" maxlength="4096" placeholder="填写本地项目文件夹路径" spellcheck="false"></label><label>GitHub 地址<input name="githubUrl" aria-label="GitHub 地址 ${esc(b.label)}" value="${esc(b.githubUrl||'')}" maxlength="2048" placeholder="https://github.com/组织/仓库" spellcheck="false"></label><button class="btn" type="submit">保存</button></form>`).join('') || '<p class="settings-note">还没有项目，请从项目导航新增。</p>';
   const labels = uniqueStrings([...Object.values(data.types).flat(), ...data.tasks.flatMap(taskLabels)]);
   document.getElementById('labelSettings').innerHTML = labels.map(label => `<form class="rename-row" data-label-name="${esc(label)}"><input aria-label="标签名称 ${esc(label)}" value="${esc(label)}" maxlength="80" required><button class="btn" type="submit">保存</button></form>`).join('') || '<p class="settings-note">还没有标签。在看板中点击「＋ 标签」添加后，可在这里修改名称。</p>';
 }
@@ -1049,6 +1049,8 @@ document.getElementById('settingsMask').addEventListener('submit', async e => {
     if (!board) return;
     if (data.boards.some(b => b.key !== board.key && b.label === name)) { feedback.textContent = '已有同名项目，请换一个名称。'; return; }
     board.label = name;
+    board.localPath = row.elements.localPath.value.trim();
+    board.githubUrl = row.elements.githubUrl.value.trim();
     syncBoards();
   } else {
     const old = row.dataset.labelName;
@@ -1074,7 +1076,7 @@ document.getElementById('settingsMask').addEventListener('submit', async e => {
   renderSettings();
   if (epoch !== saveEpoch) { feedback.textContent = '其他窗口更新了数据，本次改动已下载备份，请重新修改。'; return; }
   feedback.textContent = unsaved ? '尚未保存到服务器，请检查网络；本页已保留改动。' : '修改已保存。';
-  if (!unsaved) setUndo('名称已修改，可撤销', snap);
+  if (!unsaved) setUndo('信息已修改，可撤销', snap);
 });
 
 function renderProjects(){

@@ -178,11 +178,11 @@ def run(args,parser):
             if any(b['key']==key for b in state['boards']):raise Failure('ALREADY_EXISTS','项目ID已存在',4,{'id':key})
             c.operation_id=key
             if len(args.name.strip())>80:raise Failure('INVALID_ARGUMENT','项目名称最多80字')
-            item={'key':key,'label':nonempty(args.name)};state['boards'].append(item);state['types'][item['key']]=[]
+            item={'key':key,'label':nonempty(args.name),'localPath':args.local_path or '', 'githubUrl':args.github_url or ''};state['boards'].append(item);state['types'][item['key']]=[]
         else:
             item=c.project(state,args.id)
             if args.action=='get':return item,c
-            if args.action=='update':
+            if args.action=='update' and args.name is not None:
                 if len(args.name.strip())>80:raise Failure('INVALID_ARGUMENT','项目名称最多80字')
                 item['label']=nonempty(args.name)
             if args.action=='delete':
@@ -191,6 +191,9 @@ def run(args,parser):
                     if t['board']==key:t['board']=''
                 for field in ('types','deletedTypes'):state.get(field,{}).pop(key,None)
                 if state.get('ui',{}).get('board')==key:state['ui']['board']='all'
+        if args.action in ('create','update'):
+            for field,option in (('localPath','local_path'),('githubUrl','github_url')):
+                if getattr(args,option,None) is not None:item[field]=getattr(args,option)
         c.commit(state);return item,c
     project=c.project(state,args.project)['key'] if getattr(args,'project',None) else None
     if args.command=='readme':
@@ -312,7 +315,8 @@ def build_parser():
     state=group('state',['get','export','import']);output(state['export']);state['import'].add_argument('--file',required=True);state['import'].add_argument('--yes',action='store_true')
     project=group('project',['list','get','create','update','delete'])
     for name in ('get','update','delete'):project[name].add_argument('id')
-    for name in ('create','update'):project[name].add_argument('--name',required=True)
+    for name in ('create','update'):
+        project[name].add_argument('--name',required=name=='create');project[name].add_argument('--local-path');project[name].add_argument('--github-url')
     project['delete'].add_argument('--yes',action='store_true')
     task=group('task',['list','get','create','update','delete'])
     for name,cmd in task.items():

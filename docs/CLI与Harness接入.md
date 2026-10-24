@@ -152,3 +152,5 @@ result = call_kanban(["inbox", "send", "--stdin", "--request-id", request_id], s
 Windows 或免安装调用时，可向适配函数传入 `command=[sys.executable, "/absolute/path/kanban_cli.py"]`。
 
 配置和会话保存在 Harness 的凭据存储或个人配置目录，不应打进插件包或提供给模型。插件可以把 `kanban schema` 返回的命令树转成自己的工具定义；本次交付的是统一CLI及适配示例，不假设特定 Harness 的插件目录结构。
+
+项目支持 `localPath` 和 `githubUrl` 字段：`kanban project update PROJECT_KEY --local-path "/path/to/project" --github-url "https://github.com/org/repo"`。两者也可在 create 时提供；update 可仅更新地址，空字符串清空。

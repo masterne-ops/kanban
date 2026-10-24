@@ -71,6 +71,18 @@ class CLITest(unittest.TestCase):
         self.call('account','disable','--username','cli-alice','--yes')
         self.call('--config',other,'project','list',code=3)
 
+    def test_project_paths_and_legacy_client_preservation(self):
+        self.sign_in()
+        project=self.call('project','create','--name','Paths','--local-path','/Users/demo/My Project','--github-url','https://github.com/example/project')['data']
+        self.assertEqual(self.call('project','get',project['key'])['data']['localPath'],'/Users/demo/My Project')
+        self.call('project','update',project['key'],'--local-path',r'C:\work\project')
+        args=cli.build_parser().parse_args(['--config',self.tmp.name+'/cli.json','project','list']);client=cli.Client(args);state=client.state()
+        board=next(b for b in state['boards'] if b['key']==project['key']);board.pop('localPath');board.pop('githubUrl');board['label']='Legacy rename'
+        client.commit(state)
+        result=self.call('project','get',project['key'])['data'];self.assertEqual(result['localPath'],r'C:\work\project');self.assertEqual(result['githubUrl'],'https://github.com/example/project')
+        self.call('project','update',project['key'],'--github-url','')
+        self.assertEqual(self.call('project','get',project['key'])['data']['githubUrl'],'')
+
     def test_actual_commit_conflict_does_not_overwrite(self):
         self.sign_in()
         args=cli.build_parser().parse_args(['--config',self.tmp.name+'/cli.json','project','list']);client=cli.Client(args);state=client.state()
