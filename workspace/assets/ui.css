@@ -261,7 +261,12 @@ body.login-page { font-family:"PingFang SC","Microsoft YaHei",sans-serif; min-he
  body.sidebar-collapsed .project-toggle,body.sidebar-collapsed .personal-page-head #inboxProjects { display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }
 }
 
-.project-settings-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px 12px; padding:16px 0; align-items:end; }
-.project-settings-row label { display:block; min-width:0; margin:0; grid-column:1 / -1; }
-.project-settings-row input { display:block; width:100%; margin-top:4px; }
-.project-settings-row button { grid-column:2; }
+/* Project addresses stay with the current project's workspace. */
+.project-locations { margin:0 0 16px; }
+.project-locations summary { cursor:pointer; color:var(--muted, #64748b); padding:8px 0; }
+.project-locations form { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:10px 12px; align-items:end; padding:8px 0; }
+.project-locations label { margin:0; min-width:0; }
+.project-locations input { display:block; box-sizing:border-box; width:100%; min-height:40px; margin-top:4px; padding:8px 12px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); color:var(--ink); }
+#projectLocationsFeedback { grid-column:1/-1; font-size:13px; }
+#projectLocationsFeedback:empty { display:none; }
+@media(max-width:720px) { .project-locations form { grid-template-columns:minmax(0,1fr); } .project-locations button { justify-self:start; } }

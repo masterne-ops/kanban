@@ -276,6 +276,15 @@
     <input type="file" id="fileImport" accept=".json,application/json" hidden>
   </div>
 </header>
+<details id="projectLocations" class="project-locations" hidden>
+  <summary>项目地址</summary>
+  <form id="projectLocationsForm">
+    <label>本地文件夹地址<input name="localPath" maxlength="4096" placeholder="填写本地项目文件夹路径" spellcheck="false"></label>
+    <label>GitHub 地址<input name="githubUrl" maxlength="2048" placeholder="https://github.com/组织/仓库" spellcheck="false"></label>
+    <button class="btn" type="submit">保存地址</button>
+    <span id="projectLocationsFeedback" role="status"></span>
+  </form>
+</details>
 
 <div class="view-switch" role="group" aria-label="看板显示模式"><button type="button" class="btn" id="viewCards" aria-pressed="true">卡片</button><button type="button" class="btn" id="viewList" aria-pressed="false">列表</button></div>
 <div class="filter-bar"><div class="types" id="types"></div><div class="filter-selects"><select id="priorityFilter" aria-label="按优先级筛选"><option value="all">全部优先级</option><option value="高">高优先级</option><option value="中">中优先级</option><option value="低">低优先级</option><option value="none">无优先级</option></select><button type="button" class="btn" id="timeSort" aria-pressed="false" title="完成时间优先，无完成时间时按输入时间，从近到远">按时间排序</button>    <select id="typeFilter" aria-label="按标签筛选"><option value="">全部标签</option></select>
@@ -312,7 +321,7 @@
     </section>
     <section id="deepseekSettings" role="tabpanel" aria-labelledby="settingsAiTab" hidden><h3>AI 设置</h3><p class="settings-note">DeepSeek 由服务器调用，供各账号使用。整理文字时会发送所选项目和层级的上下文；Inbox 附件不会自动发送。</p><p id="deepseekStatus" class="settings-note" role="status"></p>
       <form id="deepseekForm"><label for="deepseekModel">模型</label><select id="deepseekModel"><option value="deepseek-flash">DeepSeek Flash</option><option value="deepseek-v4-pro">DeepSeek V4 Pro</option></select><label for="deepseekKey">DeepSeek API Key</label><input id="deepseekKey" type="password" autocomplete="new-password" maxlength="256" required placeholder="仅保存到服务器，不会回显"><div class="capture-actions"><button class="btn" type="submit">保存 AI 配置</button></div></form></section>
-    <section id="settingsWorkspace" role="tabpanel" aria-labelledby="settingsWorkspaceTab"><h3>项目信息</h3>
+    <section id="settingsWorkspace" role="tabpanel" aria-labelledby="settingsWorkspaceTab"><h3>项目名称</h3>
     <div id="projectSettings"></div>
     <h3>标签名称</h3><p class="settings-note">同名标签统一管理，修改后会同步更新所有项目和任务上的标签。</p>
     <div id="labelSettings"></div>
@@ -1003,7 +1012,7 @@ document.getElementById('accountList').addEventListener('click', async e => {
 });
 
 function renderSettings(){
-  document.getElementById('projectSettings').innerHTML = data.boards.map(b => `<form class="rename-row project-settings-row" data-project-key="${esc(b.key)}"><label>项目名称<input name="label" aria-label="项目名称 ${esc(b.label)}" value="${esc(b.label)}" maxlength="80" required></label><label>本地文件夹地址<input name="localPath" aria-label="本地文件夹地址 ${esc(b.label)}" value="${esc(b.localPath||'')}" maxlength="4096" placeholder="填写本地项目文件夹路径" spellcheck="false"></label><label>GitHub 地址<input name="githubUrl" aria-label="GitHub 地址 ${esc(b.label)}" value="${esc(b.githubUrl||'')}" maxlength="2048" placeholder="https://github.com/组织/仓库" spellcheck="false"></label><button class="btn" type="submit">保存</button></form>`).join('') || '<p class="settings-note">还没有项目，请从项目导航新增。</p>';
+  document.getElementById('projectSettings').innerHTML = data.boards.map(b => `<form class="rename-row" data-project-key="${esc(b.key)}"><input name="label" aria-label="项目名称 ${esc(b.label)}" value="${esc(b.label)}" maxlength="80" required><button class="btn" type="submit">保存</button></form>`).join('') || '<p class="settings-note">还没有项目，请从项目导航新增。</p>';
   const labels = uniqueStrings([...Object.values(data.types).flat(), ...data.tasks.flatMap(taskLabels)]);
   document.getElementById('labelSettings').innerHTML = labels.map(label => `<form class="rename-row" data-label-name="${esc(label)}"><input aria-label="标签名称 ${esc(label)}" value="${esc(label)}" maxlength="80" required><button class="btn" type="submit">保存</button></form>`).join('') || '<p class="settings-note">还没有标签。在看板中点击「＋ 标签」添加后，可在这里修改名称。</p>';
 }
@@ -1049,8 +1058,6 @@ document.getElementById('settingsMask').addEventListener('submit', async e => {
     if (!board) return;
     if (data.boards.some(b => b.key !== board.key && b.label === name)) { feedback.textContent = '已有同名项目，请换一个名称。'; return; }
     board.label = name;
-    board.localPath = row.elements.localPath.value.trim();
-    board.githubUrl = row.elements.githubUrl.value.trim();
     syncBoards();
   } else {
     const old = row.dataset.labelName;
@@ -1156,6 +1163,48 @@ function renderTaskList(tasks){
   return `<div class="task-list-scroll" tabindex="0" role="region" aria-label="紧凑任务列表，可横向滚动">${sorted.map(t=>`<div class="task-row" draggable="true" data-id="${esc(t.id)}"><span class="list-number">#${t.no}</span><button type="button" class="list-title" data-act="edit" title="${esc(t.title)}">${curBoard==='all'?`<span class="row-project">${esc(BOARD_LABELS[t.board]||'未分类')} · </span>`:''}${esc(t.title)}</button><div class="list-labels" title="${esc(taskLabels(t).join('、'))}">${taskLabels(t).map(label=>`<span class="chip type">${esc(label)}</span>`).join('')}</div><span class="list-priority" title="优先级">${esc(t.priority)||'—'}</span><select class="st" data-act="status" aria-label="${esc(t.title)}的状态">${COLS.map(col=>`<option value="${col.key}" ${col.key===t.status?'selected':''}>${col.label}</option>`).join('')}</select><div class="ops"><button type="button" data-act="chain">拆解</button><button type="button" data-act="del" class="del" aria-label="删除任务 ${esc(t.title)}">删除</button></div></div>`).join('')||'<div class="empty">暂无符合条件的任务</div>'}</div>`;
 
 }
+const projectLocationDrafts = new Map();
+const projectLocationForm = document.getElementById('projectLocationsForm');
+let projectLocationSaving = false;
+function renderProjectLocations(){
+  const board = data.boards.find(b => b.key === curBoard);
+  document.getElementById('projectLocations').hidden = !board;
+  if (!board) return;
+  const draft = projectLocationDrafts.get(board.key) || board;
+  projectLocationForm.dataset.projectKey = board.key;
+  for (const field of ['localPath', 'githubUrl']) projectLocationForm.elements[field].value = draft[field] || '';
+  projectLocationForm.querySelector('button').disabled = projectLocationSaving;
+  document.getElementById('projectLocationsFeedback').textContent = projectLocationDrafts.has(board.key) ? '未保存' : '';
+}
+projectLocationForm.addEventListener('input', () => {
+  projectLocationDrafts.set(projectLocationForm.dataset.projectKey, {
+    localPath: projectLocationForm.elements.localPath.value,
+    githubUrl: projectLocationForm.elements.githubUrl.value
+  });
+  document.getElementById('projectLocationsFeedback').textContent = '未保存';
+});
+projectLocationForm.addEventListener('submit', async e => {
+  e.preventDefault();
+  if (projectLocationSaving) return;
+  const key = projectLocationForm.dataset.projectKey;
+  const board = data.boards.find(b => b.key === key);
+  if (!board) return;
+  const values = {localPath: projectLocationForm.elements.localPath.value.trim(), githubUrl: projectLocationForm.elements.githubUrl.value.trim()};
+  const snap = snapshot(), epoch = saveEpoch;
+  Object.assign(board, values);
+  projectLocationSaving = true;
+  projectLocationForm.querySelector('button').disabled = true;
+  await save();
+  projectLocationSaving = false;
+  const draft = projectLocationDrafts.get(key);
+  if (!unsaved && epoch === saveEpoch) {
+    if (!draft || (draft.localPath.trim() === values.localPath && draft.githubUrl.trim() === values.githubUrl)) projectLocationDrafts.delete(key);
+    setUndo('项目地址已修改，可撤销', snap);
+  }
+  render();
+  if (projectLocationForm.dataset.projectKey === key) document.getElementById('projectLocationsFeedback').textContent = epoch !== saveEpoch ? '保存冲突，输入已保留，请核对后重试' : unsaved ? '保存失败，请重试' : projectLocationDrafts.has(key) ? '仍有未保存的修改' : '已保存';
+});
+
 function render(){
   if (curBoard !== 'all' && !isBoardKey(curBoard)) curBoard = BOARDS[0] || 'all';
   loadProjectPreferences();
@@ -1164,6 +1213,7 @@ function render(){
   const boardTypes = boardTypesList();
   const assignee = document.getElementById('assigneeFilter').value;
   renderProjects();
+  renderProjectLocations();
   document.getElementById('currentProjectTitle').textContent = curBoard === 'all' ? '全部任务' : ('#' + (data.boards.find(b => b.key === curBoard)?.no ?? '...') + ' \u00b7 ' + (BOARD_LABELS[curBoard] || '项目'));
   document.getElementById('btnClearExamples').hidden = !data.tasks.some(isExample);
   document.getElementById('btnUndo').hidden = !undoSnap;
