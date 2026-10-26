@@ -22,6 +22,9 @@ def setup_hosts(conn):
       archived INTEGER NOT NULL DEFAULT 0)''')
     if 'public_address' not in {r[1] for r in conn.execute('PRAGMA table_info(managed_host)')}:
         conn.execute("ALTER TABLE managed_host ADD COLUMN public_address TEXT NOT NULL DEFAULT ''")
+    for column in ('ssh_command', 'ssh_notes'):
+        if column not in {r[1] for r in conn.execute('PRAGMA table_info(managed_host)')}:
+            conn.execute("ALTER TABLE managed_host ADD COLUMN "+column+" TEXT NOT NULL DEFAULT ''")
     conn.execute('CREATE INDEX IF NOT EXISTS managed_host_owner ON managed_host(username,archived)')
 
 
@@ -88,6 +91,8 @@ def clean_report(payload):
 def public_host(row, now):
     item = {k: row[k] for k in ('id', 'name', 'kind', 'notes', 'created', 'last_seen')}
     item['publicAddress'] = row['public_address']
+    item['sshCommand'] = row['ssh_command']
+    item['sshNotes'] = row['ssh_notes']
     item['status'] = 'pending' if not row['last_seen'] else 'online' if now-row['last_seen'] <= OFFLINE_AFTER else 'offline'
     item['report'] = json.loads(row['report'])
     return item
@@ -174,7 +179,7 @@ class HostMixin:
                 name = text(payload.get('name', row['name']), 100)
                 if not name:
                     raise ValueError('请填写主机名称')
-                conn.execute('UPDATE managed_host SET name=?,notes=?,public_address=? WHERE id=?', (name, text(payload.get('notes', row['notes']), 4000), public_address(payload.get('publicAddress', row['public_address'])), row['id']))
+                conn.execute('UPDATE managed_host SET name=?,notes=?,public_address=?,ssh_command=?,ssh_notes=? WHERE id=?', (name, text(payload.get('notes', row['notes']), 4000), public_address(payload.get('publicAddress', row['public_address'])), text(payload.get('sshCommand',row['ssh_command']), 2000), text(payload.get('sshNotes',row['ssh_notes']), 4000), row['id']))
             elif action == 'rotate':
                 token = 'kh_' + secrets.token_urlsafe(32)
                 conn.execute('UPDATE managed_host SET token_hash=?,last_seen=0 WHERE id=?', (hashlib.sha256(token.encode()).hexdigest(), row['id']))

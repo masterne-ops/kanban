@@ -59,3 +59,10 @@
 .host-system small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .host-facts > div:first-child { flex-basis:100%; overflow-wrap:anywhere; }
 .host-connection a { color:var(--accent-hover); }
+
+.host-ssh { margin-bottom:20px; }
+.host-ssh h3 { font-size:14px; margin:0 0 8px; }
+.host-ssh-command { display:flex; align-items:center; gap:8px; }
+.host-ssh-command input { min-width:0; flex:1; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; }
+.host-ssh-command button { flex-shrink:0; }
+.host-ssh .host-note { white-space:pre-wrap; margin:8px 0 0; }

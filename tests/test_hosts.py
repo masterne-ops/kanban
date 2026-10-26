@@ -91,6 +91,17 @@ class HostsTest(unittest.TestCase):
             self.assertEqual(self.request('POST',path,{'action':'update','id':host['id'],'publicAddress':invalid})[0],400)
         self.assertEqual(self.request('POST',path,{'action':'update','id':host['id'],'publicAddress':''})[0],200)
 
+    def test_ssh_instructions_are_owned_and_not_overwritten_by_telemetry(self):
+        self.login();host=self.create();path='/api/hosts/manage'
+        command='ssh -J root@47.96.225.65 -p 2202 a123@127.0.0.1'
+        self.assertEqual(self.request('POST',path,{'action':'update','id':host['id'],'sshCommand':command,'sshNotes':'需要当前 Mac 的密钥'})[0],200)
+        self.assertEqual(self.report(host['token'],{'schema':1,'sshCommand':'untrusted'})[0],200)
+        self.assertEqual(self.request('POST',path,{'action':'update','id':host['id'],'name':'Rename'})[0],200)
+        saved=json.loads(self.request('GET','/api/hosts')[2])['hosts'][0]
+        self.assertEqual(saved['sshCommand'],command)
+        self.assertEqual(saved['sshNotes'],'需要当前 Mac 的密钥')
+        self.assertEqual(self.request('POST',path,{'action':'update','id':host['id'],'sshCommand':'x'*2001})[0],400)
+
     def test_linux_collection_and_partial_failure(self):
         def command(args, **kwargs):
             if args[0]=='ip':return '[]'
