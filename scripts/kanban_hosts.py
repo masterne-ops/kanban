@@ -1,5 +1,6 @@
 """Per-account host inventory and write-only, per-host telemetry credentials."""
 import hashlib
+import ipaddress
 import json
 import math
 import secrets
@@ -19,6 +20,8 @@ def setup_hosts(conn):
       token_hash TEXT NOT NULL UNIQUE, created INTEGER NOT NULL,
       last_seen INTEGER NOT NULL DEFAULT 0, report TEXT NOT NULL DEFAULT '{}',
       archived INTEGER NOT NULL DEFAULT 0)''')
+    if 'public_address' not in {r[1] for r in conn.execute('PRAGMA table_info(managed_host)')}:
+        conn.execute("ALTER TABLE managed_host ADD COLUMN public_address TEXT NOT NULL DEFAULT ''")
     conn.execute('CREATE INDEX IF NOT EXISTS managed_host_owner ON managed_host(username,archived)')
 
 
@@ -26,6 +29,19 @@ def text(value, limit):
     if not isinstance(value, str) or len(value) > limit or any(ord(c) < 32 and c not in '\n\t' for c in value):
         raise ValueError('字段格式或长度不正确')
     return value.strip()
+
+
+def public_address(value):
+    value = text(value, 64)
+    if value:
+        try:
+            address = ipaddress.ip_address(value)
+        except ValueError:
+            raise ValueError('公网 IP 格式不正确')
+        if not address.is_global:
+            raise ValueError('请填写公网 IP，内网地址由采集程序自动记录')
+        return str(address)
+    return ''
 
 
 def number(value, maximum=10**18):
@@ -71,6 +87,7 @@ def clean_report(payload):
 
 def public_host(row, now):
     item = {k: row[k] for k in ('id', 'name', 'kind', 'notes', 'created', 'last_seen')}
+    item['publicAddress'] = row['public_address']
     item['status'] = 'pending' if not row['last_seen'] else 'online' if now-row['last_seen'] <= OFFLINE_AFTER else 'offline'
     item['report'] = json.loads(row['report'])
     return item
@@ -157,7 +174,7 @@ class HostMixin:
                 name = text(payload.get('name', row['name']), 100)
                 if not name:
                     raise ValueError('请填写主机名称')
-                conn.execute('UPDATE managed_host SET name=?,notes=? WHERE id=?', (name, text(payload.get('notes', row['notes']), 4000), row['id']))
+                conn.execute('UPDATE managed_host SET name=?,notes=?,public_address=? WHERE id=?', (name, text(payload.get('notes', row['notes']), 4000), public_address(payload.get('publicAddress', row['public_address'])), row['id']))
             elif action == 'rotate':
                 token = 'kh_' + secrets.token_urlsafe(32)
                 conn.execute('UPDATE managed_host SET token_hash=?,last_seen=0 WHERE id=?', (hashlib.sha256(token.encode()).hexdigest(), row['id']))

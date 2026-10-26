@@ -79,6 +79,18 @@ class HostsTest(unittest.TestCase):
         self.request('POST','/api/accounts',{'action':'disable','username':'other'})
         self.assertEqual(self.report(host['token'])[0],401)
 
+    def test_public_address_persists_across_reports_and_old_clients(self):
+        self.login();host=self.create()
+        path='/api/hosts/manage'
+        self.assertEqual(self.request('POST',path,{'action':'update','id':host['id'],'publicAddress':'47.96.225.65'})[0],200)
+        self.assertEqual(self.report(host['token'])[0],200)
+        self.assertEqual(self.request('POST',path,{'action':'update','id':host['id'],'name':'Renamed'})[0],200)
+        current=json.loads(self.request('GET','/api/hosts')[2])['hosts'][0]
+        self.assertEqual(current['publicAddress'],'47.96.225.65')
+        for invalid in ('192.168.1.2','not-an-ip','127.0.0.1'):
+            self.assertEqual(self.request('POST',path,{'action':'update','id':host['id'],'publicAddress':invalid})[0],400)
+        self.assertEqual(self.request('POST',path,{'action':'update','id':host['id'],'publicAddress':''})[0],200)
+
     def test_linux_collection_and_partial_failure(self):
         def command(args, **kwargs):
             if args[0]=='ip':return '[]'
