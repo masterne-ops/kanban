@@ -245,6 +245,7 @@
 <link rel="stylesheet" href="assets/ai.css">
 <link rel="stylesheet" href="assets/ui.css">
 <link rel="stylesheet" href="assets/hosts.css">
+<link rel="stylesheet" href="assets/calendar.css">
 </head>
 <body>
 
@@ -253,10 +254,18 @@
   <div class="sidebar-brand"><strong>工作看板</strong><button type="button" class="sidebar-close" id="closeProjects">关闭</button></div>
   <label class="project-search" for="projectSearch">项目 <span id="projectTotal"></span><input type="search" id="projectSearch" placeholder="搜索项目…" autocomplete="off"></label>
   <nav class="tabs" id="tabs" aria-label="选择项目"></nav>
-  <div class="sidebar-footer"><button type="button" class="btn" id="btnHosts">主机看板</button><button type="button" class="btn" id="btnPersonalInbox">我的 Inbox</button><button type="button" class="btn" id="btnSettings">设置</button><button type="button" class="btn" id="btnAddBoard">＋ 新增项目</button></div>
+  <div class="sidebar-footer"><button type="button" class="btn" id="btnCalendar">日历</button><button type="button" class="btn" id="btnHosts">主机看板</button><button type="button" class="btn" id="btnPersonalInbox">我的 Inbox</button><button type="button" class="btn" id="btnSettings">设置</button><button type="button" class="btn" id="btnAddBoard">＋ 新增项目</button></div>
 </aside>
 <div class="sidebar-backdrop" id="projectBackdrop"></div>
 <main class="workspace" id="workspace">
+<section id="calendarWorkspace" class="calendar-page" hidden aria-labelledby="calendarTitle">
+ <div class="calendar-head"><button class="btn" type="button" id="calendarProjects">项目</button><h1 id="calendarTitle">日历</h1><p id="calendarSummary"></p><button class="btn" type="button" id="calendarBack">返回看板</button></div>
+ <div class="calendar-toolbar"><div class="calendar-navigation"><h2 id="calendarMonthTitle"></h2><button class="btn" type="button" id="calendarPrev" aria-label="上个月">上月</button><button class="btn" type="button" id="calendarToday">今天</button><button class="btn" type="button" id="calendarNext" aria-label="下个月">下月</button><input id="calendarMonth" type="month" aria-label="选择月份" min="1000-01" max="9999-12"></div><div class="calendar-views" role="group" aria-label="日历显示模式"><button class="btn" type="button" id="calendarViewMonth" aria-pressed="true">月历</button><button class="btn" type="button" id="calendarViewAgenda" aria-pressed="false">日程列表</button></div></div>
+ <div class="calendar-filters"><select id="calendarProject" aria-label="日历项目"><option value="all">全部项目</option></select><select id="calendarStatus" aria-label="日历任务状态"><option value="all">全部状态</option><option value="todo">待办</option><option value="doing">进行中</option><option value="done">已完成</option><option value="drop">已放弃</option></select><input id="calendarSearch" type="search" placeholder="搜索任务或子任务…" aria-label="搜索日历任务"></div>
+ <div id="calendarMonthView" class="calendar-month-view"><div class="calendar-weekdays" aria-hidden="true"><span>周一</span><span>周二</span><span>周三</span><span>周四</span><span>周五</span><span>周六</span><span>周日</span></div><div id="calendarGrid" class="calendar-grid"></div></div>
+ <section id="calendarSelected" class="calendar-selected" aria-labelledby="calendarSelectedTitle"><h2 id="calendarSelectedTitle" tabindex="-1"></h2><div id="calendarSelectedTasks" class="calendar-selected-tasks"></div></section>
+ <div id="calendarAgenda" hidden></div>
+</section>
 <section id="hostsWorkspace" class="hosts-page" hidden aria-labelledby="hostsTitle">
   <div class="hosts-head"><button class="btn" id="hostProjects" type="button">项目</button><h1 id="hostsTitle">主机看板</h1><p id="hostSummary" class="host-note"></p><button class="btn" id="hostBack" type="button">返回看板</button><button class="btn primary" id="hostAdd" type="button">接入主机</button></div>
   <details id="hostCreate" class="host-create"><summary>新增设备</summary><form id="hostCreateForm"><label>主机名称<input name="name" maxlength="100" placeholder="例如：办公室 Mac" required></label><label>设备类型<select name="kind"><option value="mac">Mac</option><option value="windows">Windows</option><option value="linux">Linux</option><option value="box">盒子</option><option value="other">其他</option></select></label><div><button class="btn primary" type="submit">创建并获取配置</button> <button class="btn" id="hostCreateCancel" type="button">取消</button></div></form></details>
@@ -1113,7 +1122,7 @@ function renderProjects(){
 const projectMedia = window.matchMedia('(max-width: 800px)');
 function syncSidebarControls(){
  const expanded=projectMedia.matches?document.body.classList.contains('projects-open'):!document.body.classList.contains('sidebar-collapsed');
- for(const id of ['toggleProjects','inboxProjects','hostProjects']){const button=document.getElementById(id);if(button){button.setAttribute('aria-expanded',String(expanded));button.setAttribute('aria-controls','projectSidebar');button.setAttribute('aria-label','展开侧边栏');}}
+ for(const id of ['toggleProjects','inboxProjects','hostProjects','calendarProjects']){const button=document.getElementById(id);if(button){button.setAttribute('aria-expanded',String(expanded));button.setAttribute('aria-controls','projectSidebar');button.setAttribute('aria-label','展开侧边栏');}}
  document.getElementById('closeProjects').textContent=projectMedia.matches?'关闭':'收起';
  document.getElementById('closeProjects').setAttribute('aria-label',projectMedia.matches?'关闭侧边栏':'收起侧边栏');
 }
@@ -1135,7 +1144,7 @@ function setProjectsOpen(open){
 document.getElementById('projectSearch').addEventListener('input', renderProjects);
 document.getElementById('btnAddBoard').onclick = () => { addBoard(); setProjectsOpen(false); };
 document.getElementById('toggleProjects').onclick = openProjects;
-function closeProjects(){if(projectMedia.matches)setProjectsOpen(false);else setSidebarCollapsed(true);document.getElementById(!document.getElementById('hostsWorkspace').hidden?'hostProjects':document.body.classList.contains('viewing-inbox')?'inboxProjects':'toggleProjects').focus();}
+function closeProjects(){if(projectMedia.matches)setProjectsOpen(false);else setSidebarCollapsed(true);document.getElementById(!document.getElementById('calendarWorkspace').hidden?'calendarProjects':!document.getElementById('hostsWorkspace').hidden?'hostProjects':document.body.classList.contains('viewing-inbox')?'inboxProjects':'toggleProjects').focus();}
 document.getElementById('closeProjects').onclick = closeProjects;
 document.getElementById('projectBackdrop').onclick = closeProjects;
 projectMedia.addEventListener('change', () => setProjectsOpen(false));
@@ -1219,6 +1228,7 @@ projectLocationForm.addEventListener('submit', async e => {
 });
 
 function render(){
+  document.dispatchEvent(new Event('kanban:state-render'));
   if (curBoard !== 'all' && !isBoardKey(curBoard)) curBoard = BOARDS[0] || 'all';
   loadProjectPreferences();
   document.getElementById('timeSort').setAttribute('aria-pressed',String(timeSortEnabled));
@@ -1994,5 +2004,7 @@ boot();
 <script src="assets/readme.js"></script>
 <script src="assets/inbox.js"></script>
 <script src="assets/hosts.js"></script>
+<script src="assets/calendar-model.js"></script>
+<script src="assets/calendar.js"></script>
 </body>
 </html>

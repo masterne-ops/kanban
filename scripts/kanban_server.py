@@ -751,7 +751,7 @@ class KanbanHandler(HostMixin, CaptureMixin, ExtensionMixin, AuthMixin, BaseHTTP
             return self._send(200, (BASE_DIR / "scripts" / "kanban_host_agent.py").read_bytes(), "text/plain; charset=utf-8")
         if path == "/login":
             return self._send(200, (BASE_DIR / "workspace" / "login.html").read_bytes(), "text/html; charset=utf-8")
-        if path in ('/assets/ai.js', '/assets/ai.css', '/assets/ui.js', '/assets/ui.css', '/assets/readme.js', '/assets/inbox.js', '/assets/hosts.js', '/assets/hosts.css'):
+        if path in ('/assets/ai.js', '/assets/ai.css', '/assets/ui.js', '/assets/ui.css', '/assets/readme.js', '/assets/inbox.js', '/assets/hosts.js', '/assets/hosts.css', '/assets/calendar.js', '/assets/calendar-model.js', '/assets/calendar.css'):
             file = BASE_DIR / 'workspace' / 'assets' / path.rsplit('/', 1)[1]
             return self._send(200, file.read_bytes(), 'text/javascript; charset=utf-8' if path.endswith('.js') else 'text/css; charset=utf-8')
         if path == '/api/capture/identity':
