@@ -1,0 +1,169 @@
+"""Per-account host inventory and write-only, per-host telemetry credentials."""
+import hashlib
+import json
+import math
+import secrets
+import time
+from uuid import uuid4
+from urllib.parse import urlsplit
+
+HOST_GET = '/api/hosts'
+HOST_POST = {'/api/hosts/manage', '/api/hosts/report'}
+OFFLINE_AFTER = 180
+
+
+def setup_hosts(conn):
+    conn.execute('''CREATE TABLE IF NOT EXISTS managed_host (
+      id TEXT PRIMARY KEY, username TEXT NOT NULL, name TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'other', notes TEXT NOT NULL DEFAULT '',
+      token_hash TEXT NOT NULL UNIQUE, created INTEGER NOT NULL,
+      last_seen INTEGER NOT NULL DEFAULT 0, report TEXT NOT NULL DEFAULT '{}',
+      archived INTEGER NOT NULL DEFAULT 0)''')
+    conn.execute('CREATE INDEX IF NOT EXISTS managed_host_owner ON managed_host(username,archived)')
+
+
+def text(value, limit):
+    if not isinstance(value, str) or len(value) > limit or any(ord(c) < 32 and c not in '\n\t' for c in value):
+        raise ValueError('字段格式或长度不正确')
+    return value.strip()
+
+
+def number(value, maximum=10**18):
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 <= value <= maximum:
+        raise ValueError('采集数值不正确')
+    return value
+
+
+def clean_report(payload):
+    if payload.get('schema') != 1:
+        raise ValueError('不支持的采集版本')
+    result = {'schema': 1}
+    for key in ('hostname', 'os', 'release', 'arch', 'agentVersion'):
+        result[key] = text(payload.get(key, ''), 200)
+    for key in ('cpuPercent', 'memoryPercent', 'diskPercent'):
+        result[key] = number(payload.get(key), 100)
+    for key in ('memoryTotal', 'diskTotal', 'uptimeSeconds', 'cpuCount'):
+        result[key] = number(payload.get(key))
+    for key, limit in (('addresses', 32), ('warnings', 20)):
+        values = payload.get(key, [])
+        if not isinstance(values, list) or len(values) > limit:
+            raise ValueError('采集列表过长')
+        result[key] = [text(v, 300) for v in values]
+    services = payload.get('services', [])
+    if not isinstance(services, list) or len(services) > 1000:
+        raise ValueError('服务列表过长')
+    result['services'] = []
+    for item in services:
+        if not isinstance(item, dict):
+            raise ValueError('服务格式不正确')
+        result['services'].append({
+            'name': text(item.get('name', ''), 200),
+            'address': text(item.get('address', ''), 200),
+            'port': number(item.get('port'), 65535),
+            'pid': number(item.get('pid'), 2**32),
+            'kind': text(item.get('kind', 'listener'), 40),
+            'state': text(item.get('state', 'running'), 60),
+        })
+    return result
+
+
+def public_host(row, now):
+    item = {k: row[k] for k in ('id', 'name', 'kind', 'notes', 'created', 'last_seen')}
+    item['status'] = 'pending' if not row['last_seen'] else 'online' if now-row['last_seen'] <= OFFLINE_AFTER else 'offline'
+    item['report'] = json.loads(row['report'])
+    return item
+
+
+class HostMixin:
+    def do_POST(self):
+        path = urlsplit(self.path).path
+        if path not in HOST_POST:
+            return super().do_POST()
+        if path == '/api/hosts/report':
+            # This credential can only replace its own host's telemetry.
+            auth = self.headers.get('Authorization', '')
+            if not auth.startswith('Bearer ') or len(auth) > 200:
+                self.close_connection = True
+                return self._json(401, {'error': '主机鉴权失败'})
+            digest = hashlib.sha256(auth[7:].encode()).hexdigest()
+            with self.server.db_lock:
+                conn = self.server.db_conn
+                setup_hosts(conn)
+                row = conn.execute('SELECT h.id,h.last_seen FROM managed_host h JOIN auth_user u ON u.username=h.username WHERE h.token_hash=? AND h.archived=0 AND u.enabled=1', (digest,)).fetchone()
+            if not row:
+                self.close_connection = True
+                return self._json(401, {'error': '主机令牌已停用或不存在'})
+            limit = 256*1024
+        else:
+            if not self._require_auth():
+                self.close_connection = True
+                return
+            if self.headers.get('X-Kanban-User') != self.current_user['username']:
+                self.close_connection = True
+                return self._json(401, {'error': '账号已改变，请刷新页面'})
+            limit = 16384
+        try:
+            length = int(self.headers.get('Content-Length', '0'))
+        except ValueError:
+            length = 0
+        if not 0 < length <= limit:
+            self.close_connection = True
+            return self._json(413, {'error': '请求内容过大或为空'})
+        payload = self._read_json()
+        if payload is None:
+            return
+        try:
+            if path == '/api/hosts/report':
+                report = clean_report(payload)
+                with self.server.db_lock:
+                    # Recheck the token: rotation/archival may occur while reading a request.
+                    result = self.server.db_conn.execute('UPDATE managed_host SET report=?,last_seen=? WHERE id=? AND token_hash=? AND archived=0 AND EXISTS(SELECT 1 FROM auth_user WHERE username=managed_host.username AND enabled=1)', (json.dumps(report, ensure_ascii=False), int(time.time()), row['id'], digest))
+                    if not result.rowcount:
+                        return self._json(401, {'error': '主机令牌已停用'})
+                return self._json(200, {'ok': True, 'interval': 60})
+            return self._hosts_manage(payload)
+        except (ValueError, TypeError) as error:
+            return self._json(400, {'error': str(error)})
+
+    def _hosts_get(self):
+        with self.server.db_lock:
+            conn = self.server.db_conn
+            setup_hosts(conn)
+            rows = conn.execute('SELECT * FROM managed_host WHERE username=? AND archived=0 ORDER BY created,id', (self.current_user['username'],)).fetchall()
+        return self._json(200, {'hosts': [public_host(row, int(time.time())) for row in rows], 'offlineAfter': OFFLINE_AFTER, 'serverTime': int(time.time())})
+
+    def _hosts_manage(self, payload):
+        action = payload.get('action')
+        owner = self.current_user['username']
+        with self.server.db_lock:
+            conn = self.server.db_conn
+            setup_hosts(conn)
+            if action == 'create':
+                name = text(payload.get('name', ''), 100)
+                if not name:
+                    raise ValueError('请填写主机名称')
+                kind = payload.get('kind', 'other')
+                if kind not in ('windows', 'mac', 'linux', 'box', 'other'):
+                    raise ValueError('请选择主机类型')
+                token, ident = 'kh_' + secrets.token_urlsafe(32), uuid4().hex
+                conn.execute('INSERT INTO managed_host(id,username,name,kind,notes,token_hash,created) VALUES(?,?,?,?,?,?,?)', (ident, owner, name, kind, text(payload.get('notes', ''), 4000), hashlib.sha256(token.encode()).hexdigest(), int(time.time())))
+                return self._json(200, {'id': ident, 'token': token})
+            row = conn.execute('SELECT * FROM managed_host WHERE id=? AND username=? AND archived=0', (str(payload.get('id', '')), owner)).fetchone()
+            if not row:
+                return self._json(404, {'error': '主机不存在'})
+            if action == 'update':
+                name = text(payload.get('name', row['name']), 100)
+                if not name:
+                    raise ValueError('请填写主机名称')
+                conn.execute('UPDATE managed_host SET name=?,notes=? WHERE id=?', (name, text(payload.get('notes', row['notes']), 4000), row['id']))
+            elif action == 'rotate':
+                token = 'kh_' + secrets.token_urlsafe(32)
+                conn.execute('UPDATE managed_host SET token_hash=?,last_seen=0 WHERE id=?', (hashlib.sha256(token.encode()).hexdigest(), row['id']))
+                return self._json(200, {'id': row['id'], 'token': token})
+            elif action == 'archive':
+                conn.execute('UPDATE managed_host SET archived=1 WHERE id=?', (row['id'],))
+            else:
+                raise ValueError('不支持的操作')
+        return self._json(200, {'ok': True})

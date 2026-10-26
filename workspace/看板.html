@@ -244,6 +244,7 @@
 </style>
 <link rel="stylesheet" href="assets/ai.css">
 <link rel="stylesheet" href="assets/ui.css">
+<link rel="stylesheet" href="assets/hosts.css">
 </head>
 <body>
 
@@ -252,10 +253,22 @@
   <div class="sidebar-brand"><strong>工作看板</strong><button type="button" class="sidebar-close" id="closeProjects">关闭</button></div>
   <label class="project-search" for="projectSearch">项目 <span id="projectTotal"></span><input type="search" id="projectSearch" placeholder="搜索项目…" autocomplete="off"></label>
   <nav class="tabs" id="tabs" aria-label="选择项目"></nav>
-  <div class="sidebar-footer"><button type="button" class="btn" id="btnPersonalInbox">我的 Inbox</button><button type="button" class="btn" id="btnSettings">设置</button><button type="button" class="btn" id="btnAddBoard">＋ 新增项目</button></div>
+  <div class="sidebar-footer"><button type="button" class="btn" id="btnHosts">主机看板</button><button type="button" class="btn" id="btnPersonalInbox">我的 Inbox</button><button type="button" class="btn" id="btnSettings">设置</button><button type="button" class="btn" id="btnAddBoard">＋ 新增项目</button></div>
 </aside>
 <div class="sidebar-backdrop" id="projectBackdrop"></div>
-<main class="workspace" id="workspace"><div id="projectWorkspace">
+<main class="workspace" id="workspace">
+<section id="hostsWorkspace" class="hosts-page" hidden aria-labelledby="hostsTitle">
+  <div class="hosts-head"><button class="btn" id="hostProjects" type="button">项目</button><h1 id="hostsTitle">主机看板</h1><p id="hostSummary" class="host-note"></p><button class="btn" id="hostBack" type="button">返回看板</button><button class="btn primary" id="hostAdd" type="button">接入主机</button></div>
+  <details id="hostCreate" class="host-create"><summary>新增设备</summary><form id="hostCreateForm"><label>主机名称<input name="name" maxlength="100" placeholder="例如：办公室 Mac" required></label><label>设备类型<select name="kind"><option value="mac">Mac</option><option value="windows">Windows</option><option value="linux">Linux</option><option value="box">盒子</option><option value="other">其他</option></select></label><div><button class="btn primary" type="submit">创建并获取配置</button> <button class="btn" id="hostCreateCancel" type="button">取消</button></div></form></details>
+  <section id="hostConnection" class="host-connection" hidden aria-labelledby="hostConnectionTitle"><h2 id="hostConnectionTitle">接入主机</h2><ol><li><button class="btn" id="hostConfigDownload" type="button">下载主机配置</button> <a href="downloads/kanban_host_agent.py" download="kanban_host_agent.py">下载采集程序</a>，放在设备的同一个文件夹。</li><li>安装 Python 3.8 或以上版本，在该文件夹打开终端运行：<pre>Mac / Linux：
+chmod 600 kanban-host.json
+python3 kanban_host_agent.py --config kanban-host.json --install
+
+Windows：
+py -3 kanban_host_agent.py --config kanban-host.json --install</pre></li></ol><p class="host-note">每 60 秒采集一次，超过 3 分钟未上报显示离线。仅采集系统指标、服务名称和 TCP 监听端口。配置只显示一次；丢失后可重新接入。</p><button class="btn" id="hostConnectionClose" type="button">收起接入说明</button></section>
+  <div class="host-controls"><input id="hostSearch" type="search" placeholder="搜索主机、IP、端口或服务…" aria-label="搜索主机"><select id="hostStatus" aria-label="主机状态"><option value="">全部状态</option><option value="online">在线</option><option value="offline">离线</option><option value="pending">待接入</option></select><button class="btn" id="hostRefresh" type="button">刷新</button></div>
+  <p id="hostFeedback" class="host-feedback" role="status"></p><div id="hostRows"></div>
+</section><div id="projectWorkspace">
 <div class="banner" id="banner"></div>
 <header>
   <div class="project-heading"><button type="button" class="btn project-toggle" id="toggleProjects" aria-expanded="false" aria-controls="projectSidebar">项目</button><h1 id="currentProjectTitle">全部任务</h1></div>
@@ -1100,7 +1113,7 @@ function renderProjects(){
 const projectMedia = window.matchMedia('(max-width: 800px)');
 function syncSidebarControls(){
  const expanded=projectMedia.matches?document.body.classList.contains('projects-open'):!document.body.classList.contains('sidebar-collapsed');
- for(const id of ['toggleProjects','inboxProjects']){const button=document.getElementById(id);if(button){button.setAttribute('aria-expanded',String(expanded));button.setAttribute('aria-controls','projectSidebar');button.setAttribute('aria-label','展开侧边栏');}}
+ for(const id of ['toggleProjects','inboxProjects','hostProjects']){const button=document.getElementById(id);if(button){button.setAttribute('aria-expanded',String(expanded));button.setAttribute('aria-controls','projectSidebar');button.setAttribute('aria-label','展开侧边栏');}}
  document.getElementById('closeProjects').textContent=projectMedia.matches?'关闭':'收起';
  document.getElementById('closeProjects').setAttribute('aria-label',projectMedia.matches?'关闭侧边栏':'收起侧边栏');
 }
@@ -1122,7 +1135,7 @@ function setProjectsOpen(open){
 document.getElementById('projectSearch').addEventListener('input', renderProjects);
 document.getElementById('btnAddBoard').onclick = () => { addBoard(); setProjectsOpen(false); };
 document.getElementById('toggleProjects').onclick = openProjects;
-function closeProjects(){if(projectMedia.matches)setProjectsOpen(false);else setSidebarCollapsed(true);document.getElementById(document.body.classList.contains('viewing-inbox')?'inboxProjects':'toggleProjects').focus();}
+function closeProjects(){if(projectMedia.matches)setProjectsOpen(false);else setSidebarCollapsed(true);document.getElementById(!document.getElementById('hostsWorkspace').hidden?'hostProjects':document.body.classList.contains('viewing-inbox')?'inboxProjects':'toggleProjects').focus();}
 document.getElementById('closeProjects').onclick = closeProjects;
 document.getElementById('projectBackdrop').onclick = closeProjects;
 projectMedia.addEventListener('change', () => setProjectsOpen(false));
@@ -1980,5 +1993,6 @@ boot();
 <script src="assets/ui.js"></script>
 <script src="assets/readme.js"></script>
 <script src="assets/inbox.js"></script>
+<script src="assets/hosts.js"></script>
 </body>
 </html>

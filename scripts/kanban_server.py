@@ -39,6 +39,7 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 from uuid import uuid4
 from kanban_auth import AuthMixin, setup_auth
+from kanban_hosts import HostMixin, HOST_GET
 from kanban_extensions import ExtensionMixin, GET_ROUTES
 from kanban_capture import CaptureMixin, SESSION_GET
 from kanban_numbering import migrate as migrate_numbering, allocate, metadata as numbering_metadata
@@ -708,7 +709,7 @@ def write_state(conn: sqlite3.Connection, state: dict) -> int:
 # HTTP 服务
 # ══════════════════════════════════════════════
 
-class KanbanHandler(CaptureMixin, ExtensionMixin, AuthMixin, BaseHTTPRequestHandler):
+class KanbanHandler(HostMixin, CaptureMixin, ExtensionMixin, AuthMixin, BaseHTTPRequestHandler):
     server_version = "KanbanLocal/1.0"
     protocol_version = "HTTP/1.1"
 
@@ -746,9 +747,11 @@ class KanbanHandler(CaptureMixin, ExtensionMixin, AuthMixin, BaseHTTPRequestHand
             types={'index.html':'text/html; charset=utf-8','app.js':'text/javascript; charset=utf-8','sw.js':'text/javascript; charset=utf-8','app.css':'text/css; charset=utf-8','manifest.webmanifest':'application/manifest+json','icon.svg':'image/svg+xml','icon-180.png':'image/png','icon-192.png':'image/png','icon-512.png':'image/png'}
             if name not in types:return self._json(404,{'error':'页面不存在'})
             return self._send(200,(BASE_DIR/'workspace'/'capture'/name).read_bytes(),types[name])
+        if path == "/downloads/kanban_host_agent.py":
+            return self._send(200, (BASE_DIR / "scripts" / "kanban_host_agent.py").read_bytes(), "text/plain; charset=utf-8")
         if path == "/login":
             return self._send(200, (BASE_DIR / "workspace" / "login.html").read_bytes(), "text/html; charset=utf-8")
-        if path in ('/assets/ai.js', '/assets/ai.css', '/assets/ui.js', '/assets/ui.css', '/assets/readme.js', '/assets/inbox.js'):
+        if path in ('/assets/ai.js', '/assets/ai.css', '/assets/ui.js', '/assets/ui.css', '/assets/readme.js', '/assets/inbox.js', '/assets/hosts.js', '/assets/hosts.css'):
             file = BASE_DIR / 'workspace' / 'assets' / path.rsplit('/', 1)[1]
             return self._send(200, file.read_bytes(), 'text/javascript; charset=utf-8' if path.endswith('.js') else 'text/css; charset=utf-8')
         if path == '/api/capture/identity':
@@ -756,6 +759,8 @@ class KanbanHandler(CaptureMixin, ExtensionMixin, AuthMixin, BaseHTTPRequestHand
             return
         if not self._require_auth():
             return
+        if path == HOST_GET:
+            return self._hosts_get()
         if path in SESSION_GET:
             return self._capture_get(path)
         if path in GET_ROUTES:
