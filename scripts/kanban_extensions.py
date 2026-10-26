@@ -169,7 +169,8 @@ class ExtensionMixin:
                     return self._json(200,dict(row) if row else {'content':'','version':0})
                 archived=int(query.get('archived',['0'])[0]=='1')
                 offset=max(0,int(query.get('offset',['0'])[0]))
-                rows=conn.execute('SELECT id,kind,title,content,context,filename,size,created,archived FROM project_inbox WHERE project=? AND archived=? ORDER BY created DESC,id DESC LIMIT 101 OFFSET ?',(project,archived,offset)).fetchall()
+                target=query.get('id',[''])[0]
+                rows=conn.execute("SELECT id,kind,title,content,context,filename,size,created,archived FROM project_inbox WHERE project=? AND archived=? AND (?='' OR id=?) ORDER BY created DESC,id DESC LIMIT 101 OFFSET ?",(project,archived,target,target,offset)).fetchall()
                 return self._json(200,{'items':[dict(r) for r in rows[:100]],'more':len(rows)>100})
         except Exception as error: return self._ext_error(error)
 

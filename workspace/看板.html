@@ -246,18 +246,20 @@
 <link rel="stylesheet" href="assets/ui.css">
 <link rel="stylesheet" href="assets/hosts.css">
 <link rel="stylesheet" href="assets/calendar.css">
+<link rel="stylesheet" href="assets/search.css">
 </head>
 <body>
 
 <div class="app-shell">
 <aside class="project-sidebar" id="projectSidebar" aria-label="项目导航">
   <div class="sidebar-brand"><strong>工作看板</strong><button type="button" class="sidebar-close" id="closeProjects">关闭</button></div>
-  <label class="project-search" for="projectSearch">项目 <span id="projectTotal"></span><input type="search" id="projectSearch" placeholder="搜索项目…" autocomplete="off"></label>
+  <div class="project-search"><label for="projectSearch">项目</label><span id="projectTotal"></span><div class="sidebar-search-line"><input type="search" id="projectSearch" aria-label="全局搜索" placeholder="搜索全部内容…" maxlength="200" autocomplete="off"><button class="btn" type="button" id="projectSearchSubmit">搜索</button></div></div>
   <nav class="tabs" id="tabs" aria-label="选择项目"></nav>
   <div class="sidebar-footer"><button type="button" class="btn" id="btnCalendar">日历</button><button type="button" class="btn" id="btnHosts">主机看板</button><button type="button" class="btn" id="btnPersonalInbox">我的 Inbox</button><button type="button" class="btn" id="btnSettings">设置</button><button type="button" class="btn" id="btnAddBoard">＋ 新增项目</button></div>
 </aside>
 <div class="sidebar-backdrop" id="projectBackdrop"></div>
 <main class="workspace" id="workspace">
+<section id="searchWorkspace" hidden aria-labelledby="globalSearchTitle"><div class="global-search-head"><button class="btn" type="button" id="globalSearchProjects">项目</button><h1 id="globalSearchTitle">搜索结果</h1><p id="globalSearchCount" role="status"></p><button class="btn" type="button" id="globalSearchBack">返回</button></div><div class="global-search-controls"><input type="search" id="globalSearchQuery" maxlength="200" aria-label="搜索全部内容" placeholder="搜索项目、任务、支线、节点、子任务、Inbox…"><select id="globalSearchType" aria-label="搜索结果类型"><option value="all">全部类型</option></select><button type="button" class="btn" id="globalSearchRetry">重新搜索</button></div><p id="globalSearchFeedback" class="global-search-feedback" role="status"></p><div id="globalSearchItems"></div><button type="button" class="btn" id="globalSearchMore" hidden>加载更多</button></section>
 <section id="calendarWorkspace" class="calendar-page" hidden aria-labelledby="calendarTitle">
  <div class="calendar-head"><button class="btn" type="button" id="calendarProjects">项目</button><h1 id="calendarTitle">日历</h1><p id="calendarSummary"></p><button class="btn" type="button" id="calendarBack">返回看板</button></div>
  <div class="calendar-toolbar"><div class="calendar-navigation"><h2 id="calendarMonthTitle"></h2><button class="btn" type="button" id="calendarPrev" aria-label="上个月">上月</button><button class="btn" type="button" id="calendarToday">今天</button><button class="btn" type="button" id="calendarNext" aria-label="下个月">下月</button><input id="calendarMonth" type="month" aria-label="选择月份" min="1000-01" max="9999-12"></div><div class="calendar-views" role="group" aria-label="日历显示模式"><button class="btn" type="button" id="calendarViewMonth" aria-pressed="true">月历</button><button class="btn" type="button" id="calendarViewAgenda" aria-pressed="false">日程列表</button></div></div>
@@ -318,7 +320,7 @@ py -3 kanban_host_agent.py --config kanban-host.json --install</pre></li></ol><p
 <p class="settings-note">随手收下文字、链接、图片和文件。不必先选项目，以后再整理。</p>
 <details class="personal-compose"><summary>收集新内容</summary><label for="personalText">快速收集</label><textarea id="personalText" maxlength="100000" placeholder="写下想法、粘贴链接或聊天摘录…"></textarea><div class="capture-actions"><button class="btn primary" type="button" id="personalAdd">收进 Inbox</button><label class="btn" for="personalFiles">添加文件或图片<input type="file" multiple id="personalFiles"></label></div>
 </details><details id="personalConnections"><summary>Agent / Skill 接入与投递令牌</summary><p class="settings-note">创建专用令牌后，Agent只能向你的Inbox写入，不能读取看板或访问其他账号。令牌有效期90天，支持随时停用。</p><label for="captureTokenName">令牌名称</label><input id="captureTokenName" maxlength="80" placeholder="例如：我的电脑、工作Agent"><button class="btn" type="button" id="captureTokenCreate">创建投递令牌</button><div id="captureTokenResult" hidden><p class="settings-note">完整令牌只显示这一次。请保存到Agent的本地配置，不要发到群聊或代码仓库。</p><label for="captureTokenSecret">新令牌</label><input id="captureTokenSecret" readonly type="password" autocomplete="off"><button type="button" class="btn" id="captureTokenReveal">显示令牌</button></div><div id="captureTokenList"></div></details>
-<p class="settings-note" id="personalFeedback" role="status"></p><div class="personal-search"><label for="personalSearch">搜索 Inbox</label><input type="search" id="personalSearch" maxlength="500" placeholder="搜索文字、文件名、链接或图片内容…" autocomplete="off"><select id="personalSearchMode" aria-label="搜索方式"><option value="keyword">关键词</option><option value="semantic">语义检索</option></select><button class="btn" id="personalRefresh" type="button">刷新</button><label><input type="checkbox" id="personalArchived" style="width:auto"> 仅已归档</label></div><p id="personalIndexProgress" class="settings-note" role="status"></p><div id="personalItems"></div><button type="button" class="btn" id="personalMore" hidden>加载更多</button></section>
+<p class="settings-note" id="personalFeedback" role="status"></p><div class="personal-search"><label for="personalSearch">搜索 Inbox</label><input type="search" id="personalSearch" maxlength="500" placeholder="搜索文字、文件名、链接或图片内容…" autocomplete="off"><select id="personalSearchMode" aria-label="搜索方式"><option value="keyword">关键词</option><option value="semantic">语义检索</option></select><button class="btn" id="personalRefresh" type="button">刷新</button><label><input type="checkbox" id="personalArchived" style="width:auto"> 仅已归档</label></div><p id="personalIndexProgress" class="settings-note" role="status"></p><button type="button" class="btn" id="personalShowAll" hidden>显示全部内容</button><div id="personalItems"></div><button type="button" class="btn" id="personalMore" hidden>加载更多</button></section>
 </main>
 </div>
 
@@ -1109,20 +1111,19 @@ document.getElementById('settingsMask').addEventListener('submit', async e => {
 });
 
 function renderProjects(){
-  const query = document.getElementById('projectSearch').value.trim().toLocaleLowerCase();
-  const visible = data.boards.filter(b => b.label.toLocaleLowerCase().includes(query));
+  const visible = data.boards;
   const count = key => data.tasks.filter(t => t.status !== 'done' && (key === 'all' || t.board === key)).length;
   const row = (key, label, deletable) => `<div class="project-row ${curBoard === key ? 'active' : ''}"><button type="button" class="tab ${curBoard === key ? 'active' : ''}" data-board="${esc(key)}" ${curBoard === key ? 'aria-current="page"' : ''} title="${esc(label)}"><span class="project-name">${key !== 'all' ? '#' + (data.boards.find(b => b.key === key)?.no ?? '...') + ' \u00b7 ' : ''}${esc(label)}</span><span class="project-count" aria-label="${count(key)} 条未完成任务">${count(key)}</span></button>${deletable ? `<button type="button" class="project-delete" data-del-board="${esc(key)}" aria-label="删除项目 ${esc(label)}" title="删除项目">×</button>` : ''}</div>`;
   const nav = document.getElementById('tabs');
   const scroll = nav.scrollTop;
-  nav.innerHTML = row('all', '全部任务', false) + visible.map(b => row(b.key, b.label, true)).join('') + (!visible.length ? `<p class="project-empty">${query ? '没有匹配的项目' : '还没有项目，点击下方新增'}</p>` : '');
+  nav.innerHTML = row('all', '全部任务', false) + visible.map(b => row(b.key, b.label, true)).join('') + (!visible.length ? `<p class="project-empty">还没有项目，点击下方新增</p>` : '');
   nav.scrollTop = scroll;
   document.getElementById('projectTotal').textContent = data.boards.length + ' 个';
 }
 const projectMedia = window.matchMedia('(max-width: 800px)');
 function syncSidebarControls(){
  const expanded=projectMedia.matches?document.body.classList.contains('projects-open'):!document.body.classList.contains('sidebar-collapsed');
- for(const id of ['toggleProjects','inboxProjects','hostProjects','calendarProjects']){const button=document.getElementById(id);if(button){button.setAttribute('aria-expanded',String(expanded));button.setAttribute('aria-controls','projectSidebar');button.setAttribute('aria-label','展开侧边栏');}}
+ for(const id of ['toggleProjects','inboxProjects','hostProjects','calendarProjects','globalSearchProjects']){const button=document.getElementById(id);if(button){button.setAttribute('aria-expanded',String(expanded));button.setAttribute('aria-controls','projectSidebar');button.setAttribute('aria-label','展开侧边栏');}}
  document.getElementById('closeProjects').textContent=projectMedia.matches?'关闭':'收起';
  document.getElementById('closeProjects').setAttribute('aria-label',projectMedia.matches?'关闭侧边栏':'收起侧边栏');
 }
@@ -1141,10 +1142,10 @@ function setProjectsOpen(open){
   if (open) { sidebar.setAttribute('role', 'dialog'); sidebar.setAttribute('aria-modal', 'true'); document.getElementById('projectSearch').focus(); }
   else { sidebar.removeAttribute('role'); sidebar.removeAttribute('aria-modal'); }
 }
-document.getElementById('projectSearch').addEventListener('input', renderProjects);
+
 document.getElementById('btnAddBoard').onclick = () => { addBoard(); setProjectsOpen(false); };
 document.getElementById('toggleProjects').onclick = openProjects;
-function closeProjects(){if(projectMedia.matches)setProjectsOpen(false);else setSidebarCollapsed(true);document.getElementById(!document.getElementById('calendarWorkspace').hidden?'calendarProjects':!document.getElementById('hostsWorkspace').hidden?'hostProjects':document.body.classList.contains('viewing-inbox')?'inboxProjects':'toggleProjects').focus();}
+function closeProjects(){if(projectMedia.matches)setProjectsOpen(false);else setSidebarCollapsed(true);document.getElementById(!document.getElementById('searchWorkspace').hidden?'globalSearchProjects':!document.getElementById('calendarWorkspace').hidden?'calendarProjects':!document.getElementById('hostsWorkspace').hidden?'hostProjects':document.body.classList.contains('viewing-inbox')?'inboxProjects':'toggleProjects').focus();}
 document.getElementById('closeProjects').onclick = closeProjects;
 document.getElementById('projectBackdrop').onclick = closeProjects;
 projectMedia.addEventListener('change', () => setProjectsOpen(false));
@@ -2006,5 +2007,6 @@ boot();
 <script src="assets/hosts.js"></script>
 <script src="assets/calendar-model.js"></script>
 <script src="assets/calendar.js"></script>
+<script src="assets/search.js"></script>
 </body>
 </html>

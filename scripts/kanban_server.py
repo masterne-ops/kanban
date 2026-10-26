@@ -36,7 +36,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlsplit, parse_qs
 from uuid import uuid4
 from kanban_auth import AuthMixin, setup_auth
 from kanban_hosts import HostMixin, HOST_GET
@@ -751,7 +751,7 @@ class KanbanHandler(HostMixin, CaptureMixin, ExtensionMixin, AuthMixin, BaseHTTP
             return self._send(200, (BASE_DIR / "scripts" / "kanban_host_agent.py").read_bytes(), "text/plain; charset=utf-8")
         if path == "/login":
             return self._send(200, (BASE_DIR / "workspace" / "login.html").read_bytes(), "text/html; charset=utf-8")
-        if path in ('/assets/ai.js', '/assets/ai.css', '/assets/ui.js', '/assets/ui.css', '/assets/readme.js', '/assets/inbox.js', '/assets/hosts.js', '/assets/hosts.css', '/assets/calendar.js', '/assets/calendar-model.js', '/assets/calendar.css'):
+        if path in ('/assets/ai.js', '/assets/ai.css', '/assets/ui.js', '/assets/ui.css', '/assets/readme.js', '/assets/inbox.js', '/assets/hosts.js', '/assets/hosts.css', '/assets/calendar.js', '/assets/calendar-model.js', '/assets/calendar.css', '/assets/search.js', '/assets/search.css'):
             file = BASE_DIR / 'workspace' / 'assets' / path.rsplit('/', 1)[1]
             return self._send(200, file.read_bytes(), 'text/javascript; charset=utf-8' if path.endswith('.js') else 'text/css; charset=utf-8')
         if path == '/api/capture/identity':
@@ -759,6 +759,22 @@ class KanbanHandler(HostMixin, CaptureMixin, ExtensionMixin, AuthMixin, BaseHTTP
             return
         if not self._require_auth():
             return
+        if path == '/api/search':
+            from kanban_search import search_workspace, KINDS
+            query = parse_qs(urlsplit(self.path).query)
+            q = query.get('q', [''])[0].strip()
+            kind = query.get('kind', ['all'])[0]
+            try:
+                offset = int(query.get('offset', ['0'])[0])
+                if not 1 <= len(q) <= 200 or kind not in ('all',)+KINDS or not 0 <= offset <= 100000:
+                    raise ValueError()
+            except ValueError:
+                return self._json(400, {'error': '请填写1–200字的关键词，或检查筛选与页码'})
+            with self.server.db_lock:
+                conn = self._workspace_conn()
+                version, state = read_state(conn)
+                result = search_workspace(conn, state, q, kind, offset)
+            return self._json(200, {**result, 'version': version})
         if path == HOST_GET:
             return self._hosts_get()
         if path in SESSION_GET:

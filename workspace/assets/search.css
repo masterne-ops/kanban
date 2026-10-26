@@ -1,0 +1,32 @@
+.sidebar-search-line { grid-column:1/-1; display:flex; gap:4px; min-width:0; }
+.project-sidebar .sidebar-search-line input { min-width:0; flex:1; width:0; }
+.project-sidebar .sidebar-search-line button { flex-shrink:0; min-height:32px; padding:4px 6px; font-size:12px; }
+.project-sidebar .project-search > label { margin:0; color:var(--muted); font-size:12px; }
+.global-search-head { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:20px; }
+.global-search-head h1 { font-size:24px; margin:0; }
+.global-search-head p { flex:1; margin:0; color:var(--muted); }
+.global-search-controls { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+.global-search-controls input,.global-search-controls select { box-sizing:border-box; border:1px solid var(--line); min-height:40px; border-radius:8px; background:var(--surface); color:var(--ink); padding:8px 12px; }
+.global-search-controls input { min-width:140px; flex:1; }
+.global-search-feedback { color:var(--muted); min-height:22px; margin:0 0 8px; }
+.global-result { display:flex; width:100%; text-align:left; align-items:flex-start; gap:14px; border:0; border-top:1px solid var(--line); background:transparent; padding:14px 8px; color:var(--ink); cursor:pointer; }
+.global-result:hover { background:var(--soft); }
+.global-result-kind { flex:0 0 52px; font-size:12px; color:var(--accent-hover); padding-top:2px; }
+.global-result-body { flex:1; min-width:0; }
+.global-result-body strong { display:block; font-size:14px; font-weight:600; overflow-wrap:anywhere; }
+.global-result-path,.global-result-snippet { display:block; color:var(--muted); font-size:12px; margin-top:4px; overflow-wrap:anywhere; }
+.global-result-snippet { white-space:pre-line; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.global-result-open { color:var(--muted); font-size:12px; padding-top:2px; }
+.global-search-empty { padding:32px 8px; color:var(--muted); }
+#globalSearchMore { margin-top:16px; }
+@media(max-width:800px){.project-sidebar .sidebar-search-line button { min-height:40px; min-width:44px; }}
+@media(max-width:640px){
+ .global-search-head h1 { font-size:22px; }
+ .global-search-head p { flex-basis:100%; order:3; }
+ .global-search-head > button:last-child { margin-left:auto; }
+ .global-search-controls input,.global-search-controls select { min-height:44px; font-size:16px; }
+ .global-search-controls input { flex-basis:100%; }
+ .global-result { gap:8px; padding:12px 4px; }
+ .global-result-kind { flex-basis:42px; }
+ .global-result-open { display:none; }
+}

@@ -122,6 +122,8 @@ class CaptureMixin:
                 from kanban_index import search,ranked,call
                 q=bounded(query.get('q',[''])[0],500);mode=query.get('mode',['keyword'])[0]
                 rows=search(conn,q,None if q and not archived else archived);warning=''
+                target=bounded(query.get('id',[''])[0],64)
+                if target:rows=[row for row in rows if row['id']==target]
                 pending=conn.execute('SELECT COUNT(*) FROM personal_inbox p LEFT JOIN personal_index i ON p.id=i.id WHERE i.status IS NULL OR i.status!="ready"').fetchone()[0]
             # Remote search must not hold the shared database lock.
             if q and mode=='semantic':
