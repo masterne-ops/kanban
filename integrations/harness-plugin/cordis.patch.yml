@@ -1,0 +1,11 @@
+# Bundle patch for the Kanban integration.
+#
+# The row is inserted once; the profile's own cordis.patch.yml can override its
+# config by id (`kanban`) without importing this file.
+- insert:
+    - id: kanban
+      name: '@local/kanban'
+      config:
+        baseUrl: https://47.96.225.65/kanban
+        username: admin
+        passwordRef: KANBAN_PASSWORD

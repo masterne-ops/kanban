@@ -1,0 +1,30 @@
+{
+  "name": "@local/kanban",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Kanban workspace integration for DeepSeek Harness: manage projects, tasks, breakdowns, README, Inbox, knowledge and exports through the remote HTTP API.",
+  "icon": "./icon.svg",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "index.js",
+    "lib/**/*.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "locale/*.json",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "test": "node test/integration.mjs"
+  }
+}
