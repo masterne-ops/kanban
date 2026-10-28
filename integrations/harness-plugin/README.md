@@ -66,6 +66,43 @@ refs:
 
 `password` 只用于本机临时测试服务器，连真实看板时不要写进 profile patch。
 
+## L1：工作区联动与会话归属
+
+### 工作区同步（看板 → DSH）
+
+`kanban_sync_workspaces` 与后台轮询（默认 5 分钟）会把看板项目同步成 Harness workspace：
+
+- 只处理 `path === board.localPath` 的工作区，**在 Harness 手工建的工作区永不被改**；
+- 看板新建 → 建 workspace；看板改名 → 跟随；看板删项目 → 删 workspace（`deleteWithBoard`）；
+- 顺序按项目编号排在看板区，其他工作区留在后面；
+- Harness 里删掉看板所有的工作区没有用：下次同步会按看板重建并提示（记录本身没有只读位，只能自愈）。
+
+DSH → 看板方向不自动执行，需要显式要求。
+
+### 会话关联项目
+
+`kanban_assign_project`：
+
+- `action=assign` + `project`：把当前会话关联到项目，标题加 `[项目]` 前缀，之后的简报与开发日志按该项目走；
+- `action=clear`：解除关联并去掉前缀；
+- `action=status`：查看当前关联。
+
+会话**不会**因此移动分组——Harness 只按会话创建时的 `cwd` 决定归属（`candidateMatches: sessionPaths.get(id) === path`），cwd 不匹配的会话永远显示在「未分组」。关联是业务层的事，不是搬家。
+
+### 开发日志
+
+每轮结束把一行写进项目 README 的 `## 开发日志`：
+
+```
+- 10-28 17:12 · 第 3 轮 · 工具 14 次 <!-- dsh:session-xxx:turn:3 -->
+```
+
+幂等靠末尾的隐藏标记：409 冲突重读后重放不会重复；超过 `maxLines` 从最旧的开始裁掉。
+
+### 简报
+
+`kanban_project_brief` 返回当前会话所属项目的任务概况、进行中标题、README 首行与最近三条日志。**按需调用**，不自动注入——插件是 link 安装，解析不到 Harness 内部的 `@deepseek-ai/dsh-llm`，拿不到 `createUserMessage`，所以自动注入需要把插件装进 profile 内部，或等 Harness 暴露消息工厂。
+
 ## 使用示例
 
 - “看一下看板里进行中的任务，按项目列出来”

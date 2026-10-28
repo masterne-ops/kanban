@@ -9,3 +9,23 @@
         baseUrl: https://47.96.225.65/kanban
         username: admin
         passwordRef: KANBAN_PASSWORD
+
+        # Kanban → Harness workspace sync. Only workspaces whose path equals a
+        # board localPath are created, renamed, reordered or deleted; manual
+        # workspaces are never touched. A board workspace deleted in Harness is
+        # recreated on the next sync (self-heal) because records have no lock.
+        workspaceSync:
+          enabled: true
+          pollMinutes: 5        # 0 disables the timer, leaving the tool only
+          deleteWithBoard: true # false keeps the workspace after a board delete
+          followOrder: true     # keep board order at the top of the sidebar
+
+        # Development log appended to the project README on every finished turn.
+        # Entries carry a hidden marker so retries cannot duplicate a line.
+        devLog:
+          enabled: true
+          maxLines: 200         # rolling window inside "## 开发日志"
+          onlyLinked: false     # true writes only for explicitly linked sessions
+
+        # Prefix the session title with "[项目]" when a session is linked.
+        titlePrefix: true
