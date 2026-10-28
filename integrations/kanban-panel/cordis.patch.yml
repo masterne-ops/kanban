@@ -1,0 +1,22 @@
+# Bundle patch for the Kanban Sidebar panel.
+#
+# The row is inserted once; the profile's own cordis.patch.yml can override its
+# config by id (`kanban-panel`) without importing this file.
+- insert:
+    - id: kanban-panel
+      name: '@local/kanban-panel'
+      config:
+        baseUrl: https://47.96.225.65/kanban
+        username: admin
+        passwordRef: KANBAN_PASSWORD
+
+        # Snapshot cache. The panel is read-only, so a short cache keeps repeated
+        # tab focus from hammering the server without making the view stale.
+        cacheSeconds: 20
+
+        timeoutMs: 15000
+
+        # Append activation facts to $DSH_HOME/kanban-panel-boot.log. Activation is
+        # otherwise invisible from outside the Host: a route that never registered
+        # and a route the connection gate answers both look like a 404.
+        debug: true
