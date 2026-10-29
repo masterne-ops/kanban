@@ -57,6 +57,41 @@ class HostsTest(unittest.TestCase):
         self.assertEqual(self.request('POST','/api/hosts/manage',{'action':'archive','id':host['id']})[0],200)
         self.assertEqual(self.report(rotated['token'])[0],401)
 
+    def test_cluster_membership_and_capability_assignment(self):
+        self.login()
+        host = self.create()
+        live = json.loads(self.request('GET', '/api/hosts')[2])['hosts'][0]
+        # Defaults: no machine joins the cluster on its own, nothing is granted.
+        self.assertFalse(live['cluster'])
+        self.assertEqual(live['capabilities'], [])
+        self.assertEqual(live['control'], [])
+        self.assertEqual(live['shell'], 'posix')
+        self.assertEqual(live['agents'], {})
+
+        status, _, raw = self.request('POST', '/api/hosts/manage', {
+            'action': 'update', 'id': host['id'], 'cluster': True,
+            'capabilities': ['rea', 'embedded'], 'control': ['probe'], 'shell': 'posix',
+            'agents': {'dsh': '0.1.5-rc.3', 'gpu': 'Intel Iris'},
+        })
+        self.assertEqual(status, 200, raw)
+        live = json.loads(self.request('GET', '/api/hosts')[2])['hosts'][0]
+        self.assertTrue(live['cluster'])
+        self.assertEqual(live['capabilities'], ['rea', 'embedded'])
+        self.assertEqual(live['control'], ['probe'])
+        self.assertEqual(live['agents']['gpu'], 'Intel Iris')
+        self.assertGreater(live['lastProbe'], 0)
+
+        # Leaving the cluster keeps the capability record for the next time.
+        self.request('POST', '/api/hosts/manage', {'action': 'update', 'id': host['id'], 'cluster': False})
+        live = json.loads(self.request('GET', '/api/hosts')[2])['hosts'][0]
+        self.assertFalse(live['cluster'])
+        self.assertEqual(live['capabilities'], ['rea', 'embedded'])
+
+        for bad in ({'capabilities': ['gpu']}, {'control': ['rm-rf']}, {'agents': 'nope'}):
+            payload = {'action': 'update', 'id': host['id']}
+            payload.update(bad)
+            self.assertEqual(self.request('POST', '/api/hosts/manage', payload)[0], 400, bad)
+
     def test_input_limits_and_untrusted_report(self):
         self.login();host=self.create()
         self.assertEqual(self.report(host['token'],{'schema':1,'cpuPercent':101})[0],400)

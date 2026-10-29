@@ -83,6 +83,29 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body)['tasks'][0]['title'], '任务')
 
+    def test_task_dispatch_target_roundtrip(self):
+        self.login()
+        host = '36265d2755a141a2a0676784d2cf2bfc'
+        state = {
+            'boards': [{'key': 'product', 'label': '产品管理'}],
+            'types': {},
+            'tasks': [
+                {'id': 'assigned', 'title': '跑 rea 回归', 'board': 'product', 'status': 'doing', 'host': host},
+                {'id': 'plain', 'title': '没人接', 'board': 'product', 'status': 'todo'},
+            ],
+        }
+        self.assertEqual(self.request('PUT', '/api/state', {'version': 0, 'state': state})[0], 200)
+        tasks = {t['id']: t for t in json.loads(self.request('GET', '/api/state')[2])['state']['tasks']}
+        self.assertEqual(tasks['assigned']['host'], host)
+        self.assertEqual(tasks['plain']['host'], '')
+        # A value that cannot name a host is dropped instead of stored.
+        for bogus in ('unknown host!', '../../etc', 'x' * 200, 42):
+            state['tasks'][0]['host'] = bogus
+            version = json.loads(self.request('GET', '/api/state')[2])['version']
+            self.assertEqual(self.request('PUT', '/api/state', {'version': version, 'state': state})[0], 200)
+            tasks = {t['id']: t for t in json.loads(self.request('GET', '/api/state')[2])['state']['tasks']}
+            self.assertEqual(tasks['assigned']['host'], '', bogus)
+
     def test_login_throttled(self):
         for _ in range(10):
             self.assertEqual(self.request('POST','/api/login',{'username':'admin','password':'bad'})[0],401)

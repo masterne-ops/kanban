@@ -12,6 +12,18 @@ HOST_GET = '/api/hosts'
 HOST_POST = {'/api/hosts/manage', '/api/hosts/report'}
 OFFLINE_AFTER = 180
 
+# Fixed vocabulary: a capability tag is how a task asks for a machine, so free-form
+# synonyms ("gpu" vs "cuda") would silently break matching.
+CAPABILITIES = (
+    'rea', 'embedded', 'cuda', 'draw', 'video',
+    'build', 'test', 'deploy', 'data', 'edge',
+)
+
+# Actions the console may run on a host. `raw` stays off unless someone opts in.
+CONTROL_ACTIONS = ('probe', 'run', 'restart', 'deploy', 'headless', 'raw')
+
+SHELLS = ('posix', 'powershell')
+
 
 def setup_hosts(conn):
     conn.execute('''CREATE TABLE IF NOT EXISTS managed_host (
@@ -22,9 +34,14 @@ def setup_hosts(conn):
       archived INTEGER NOT NULL DEFAULT 0)''')
     if 'public_address' not in {r[1] for r in conn.execute('PRAGMA table_info(managed_host)')}:
         conn.execute("ALTER TABLE managed_host ADD COLUMN public_address TEXT NOT NULL DEFAULT ''")
-    for column in ('ssh_command', 'ssh_notes'):
+    for column in ('ssh_command', 'ssh_notes', 'capabilities', 'control', 'agents'):
         if column not in {r[1] for r in conn.execute('PRAGMA table_info(managed_host)')}:
             conn.execute("ALTER TABLE managed_host ADD COLUMN "+column+" TEXT NOT NULL DEFAULT ''")
+    for column, ddl in (('shell', "TEXT NOT NULL DEFAULT 'posix'"),
+                        ('cluster', 'INTEGER NOT NULL DEFAULT 0'),
+                        ('last_probe', 'INTEGER NOT NULL DEFAULT 0')):
+        if column not in {r[1] for r in conn.execute('PRAGMA table_info(managed_host)')}:
+            conn.execute("ALTER TABLE managed_host ADD COLUMN "+column+" "+ddl)
     conn.execute('CREATE INDEX IF NOT EXISTS managed_host_owner ON managed_host(username,archived)')
 
 
@@ -32,6 +49,22 @@ def text(value, limit):
     if not isinstance(value, str) or len(value) > limit or any(ord(c) < 32 and c not in '\n\t' for c in value):
         raise ValueError('字段格式或长度不正确')
     return value.strip()
+
+
+def tag_list(value, allowed, label):
+    """Validate a tag list against the fixed vocabulary, rejecting unknown tags."""
+    if not isinstance(value, list):
+        raise ValueError(label + '必须是数组')
+    out = []
+    for item in value:
+        tag = str(item or '').strip()
+        if tag == '':
+            continue
+        if tag not in allowed:
+            raise ValueError('不支持的' + label + '：' + tag)
+        if tag not in out:
+            out.append(tag)
+    return out
 
 
 def public_address(value):
@@ -88,11 +121,25 @@ def clean_report(payload):
     return result
 
 
+def tags(value):
+    """Read a comma-separated tag column as a filtered list."""
+    return [part for part in (value or '').split(',') if part]
+
+
 def public_host(row, now):
     item = {k: row[k] for k in ('id', 'name', 'kind', 'notes', 'created', 'last_seen')}
     item['publicAddress'] = row['public_address']
     item['sshCommand'] = row['ssh_command']
     item['sshNotes'] = row['ssh_notes']
+    item['cluster'] = bool(row['cluster'])
+    item['capabilities'] = tags(row['capabilities'])
+    item['control'] = tags(row['control'])
+    item['shell'] = row['shell'] or 'posix'
+    item['lastProbe'] = row['last_probe']
+    try:
+        item['agents'] = json.loads(row['agents'] or '{}')
+    except ValueError:
+        item['agents'] = {}
     item['status'] = 'pending' if not row['last_seen'] else 'online' if now-row['last_seen'] <= OFFLINE_AFTER else 'offline'
     item['report'] = json.loads(row['report'])
     return item
@@ -179,7 +226,29 @@ class HostMixin:
                 name = text(payload.get('name', row['name']), 100)
                 if not name:
                     raise ValueError('请填写主机名称')
-                conn.execute('UPDATE managed_host SET name=?,notes=?,public_address=?,ssh_command=?,ssh_notes=? WHERE id=?', (name, text(payload.get('notes', row['notes']), 4000), public_address(payload.get('publicAddress', row['public_address'])), text(payload.get('sshCommand',row['ssh_command']), 2000), text(payload.get('sshNotes',row['ssh_notes']), 4000), row['id']))
+                cluster = row['cluster']
+                if 'cluster' in payload:
+                    cluster = 1 if payload.get('cluster') else 0
+                capabilities = row['capabilities']
+                if 'capabilities' in payload:
+                    capabilities = ','.join(tag_list(payload.get('capabilities'), CAPABILITIES, '能力'))
+                control = row['control']
+                if 'control' in payload:
+                    control = ','.join(tag_list(payload.get('control'), CONTROL_ACTIONS, '动作'))
+                shell = row['shell'] or 'posix'
+                if 'shell' in payload:
+                    shell = payload.get('shell') if payload.get('shell') in SHELLS else shell
+                agents = row['agents'] or '{}'
+                last_probe = row['last_probe']
+                if 'agents' in payload:
+                    probe = payload.get('agents')
+                    if not isinstance(probe, dict):
+                        raise ValueError('探测结果格式不正确')
+                    encoded = json.dumps(probe, ensure_ascii=False)
+                    if len(encoded) > 4000:
+                        raise ValueError('探测结果过大')
+                    agents, last_probe = encoded, int(time.time())
+                conn.execute('UPDATE managed_host SET name=?,notes=?,public_address=?,ssh_command=?,ssh_notes=?,cluster=?,capabilities=?,control=?,shell=?,agents=?,last_probe=? WHERE id=?', (name, text(payload.get('notes', row['notes']), 4000), public_address(payload.get('publicAddress', row['public_address'])), text(payload.get('sshCommand',row['ssh_command']), 2000), text(payload.get('sshNotes',row['ssh_notes']), 4000), cluster, capabilities, control, shell, agents, last_probe, row['id']))
             elif action == 'rotate':
                 token = 'kh_' + secrets.token_urlsafe(32)
                 conn.execute('UPDATE managed_host SET token_hash=?,last_seen=0 WHERE id=?', (hashlib.sha256(token.encode()).hexdigest(), row['id']))

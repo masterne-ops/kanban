@@ -45,6 +45,8 @@ CREATE TABLE IF NOT EXISTS kanban_task (
   priority   TEXT    NOT NULL DEFAULT '' CHECK (priority IN ('', '高', '中', '低')),
   due        TEXT    NOT NULL DEFAULT '',
   status     TEXT    NOT NULL DEFAULT 'todo' CHECK (status IN ('todo', 'doing', 'done')),
+  -- 指派到的主机（managed_host.id）；空串表示未派单
+  host       TEXT    NOT NULL DEFAULT '',
   sort_order REAL    NOT NULL DEFAULT 0,
   created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
   updated_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
@@ -56,6 +58,7 @@ CREATE INDEX IF NOT EXISTS idx_kanban_task_board ON kanban_task (board_key, stat
 CREATE INDEX IF NOT EXISTS idx_kanban_task_type  ON kanban_task (type_id);
 CREATE INDEX IF NOT EXISTS idx_kanban_task_due   ON kanban_task (due);
 CREATE INDEX IF NOT EXISTS idx_kanban_task_done  ON kanban_task (done_at);
+CREATE INDEX IF NOT EXISTS idx_kanban_task_host  ON kanban_task (host);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_kanban_task_no ON kanban_task (task_no) WHERE task_no > 0;
 
 CREATE TABLE IF NOT EXISTS kanban_chain (

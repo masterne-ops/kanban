@@ -112,6 +112,17 @@ def ensure_labels(conn):
             conn.execute('UPDATE kanban_task SET labels_json=? WHERE id=?',(json.dumps([row[1]],ensure_ascii=False),row[0]))
 
 
+def ensure_task_host(conn):
+    """Add the dispatch target column on databases created before it existed."""
+    columns = {row[1] for row in conn.execute('PRAGMA table_info(kanban_task)')}
+    if 'host' in columns:
+        conn.execute('CREATE INDEX IF NOT EXISTS idx_kanban_task_host ON kanban_task (host)')
+        return
+    with tx(conn):
+        conn.execute("ALTER TABLE kanban_task ADD COLUMN host TEXT NOT NULL DEFAULT ''")
+        conn.execute('CREATE INDEX IF NOT EXISTS idx_kanban_task_host ON kanban_task (host)')
+
+
 def ensure_project_links(conn):
     columns={r[1] for r in conn.execute('PRAGMA table_info(kanban_board)')}
     for name in ('local_path','github_url'):
@@ -123,6 +134,7 @@ def init_db(conn: sqlite3.Connection, db_path: Path, seed_defaults=True) -> None
     if ver >= SCHEMA_VERSION:
         ensure_labels(conn)
         ensure_project_links(conn)
+        ensure_task_host(conn)
         return
     if not DDL_FILE.exists():
         sys.exit(f"[ERROR] 缺少建表脚本：{DDL_FILE}")
@@ -178,6 +190,7 @@ def init_db(conn: sqlite3.Connection, db_path: Path, seed_defaults=True) -> None
 
     ensure_labels(conn)
     ensure_project_links(conn)
+    ensure_task_host(conn)
     migrate_numbering(conn)
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     print(f"[init] 数据库结构已初始化 v{SCHEMA_VERSION} -> {db_path}")
@@ -231,6 +244,19 @@ def _unique(items) -> list[str]:
     return out
 
 
+# A dispatch target is a managed_host id (uuid hex) or an empty string. Anything
+# else would silently address a machine that cannot exist.
+HOST_REF_RE = re.compile(r"^[A-Za-z0-9_-]{0,80}$")
+
+
+def _host_ref(value) -> str:
+    """Validate the task's dispatch target; only a trimmed string can name a host."""
+    if not isinstance(value, str):
+        return ""
+    text = value.strip()
+    return text if HOST_REF_RE.match(text) else ""
+
+
 def normalize_task(raw):
     """把前端传来的一条任务规整成可入库的 dict；标题为空则丢弃。"""
     if not isinstance(raw, dict):
@@ -260,6 +286,7 @@ def normalize_task(raw):
         "priority": raw.get("priority") if raw.get("priority") in PRIORITIES else "",
         "due": due if DUE_RE.match(due) else "",
         "status": raw.get("status") if raw.get("status") in STATUS_KEYS else "todo",
+        "host": _host_ref(raw.get("host")),
     }
 
 
@@ -352,7 +379,7 @@ def read_state(conn: sqlite3.Connection):
     tasks = []
     rows = conn.execute("""
         SELECT t.id, t.labels_json, t.created_at, t.done_at, t.task_no, t.board_key, t.title, t.descr, ty.name AS type_name,
-               t.assignee, t.priority, t.due, t.status, t.updated_at
+               t.assignee, t.priority, t.due, t.status, t.host, t.updated_at
           FROM kanban_task t
           LEFT JOIN kanban_type ty ON ty.id = t.type_id
          ORDER BY t.sort_order, t.created_at, t.id
@@ -370,6 +397,7 @@ def read_state(conn: sqlite3.Connection):
             "priority": r["priority"],
             "due": r["due"],
             "status": r["status"],
+            "host": r["host"],
             "updated": r["updated_at"],
             "createdAt": r["created_at"],
             "doneAt": r["done_at"] or "",
@@ -597,8 +625,8 @@ def write_state(conn: sqlite3.Connection, state: dict) -> int:
             conn.execute("""
                 INSERT INTO kanban_task
                     (id, task_no, board_key, title, descr, type_id, assignee, priority,
-                     due, status, sort_order, created_at, updated_at, done_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     due, status, host, sort_order, created_at, updated_at, done_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     task_no    = excluded.task_no,
                     board_key  = excluded.board_key,
@@ -609,6 +637,7 @@ def write_state(conn: sqlite3.Connection, state: dict) -> int:
                     priority   = excluded.priority,
                     due        = excluded.due,
                     status     = excluded.status,
+                    host       = excluded.host,
                     sort_order = excluded.sort_order,
                     updated_at = excluded.updated_at,
                     done_at    = CASE WHEN excluded.status = 'done'
@@ -616,7 +645,7 @@ def write_state(conn: sqlite3.Connection, state: dict) -> int:
                                       ELSE NULL END
             """, (
                 t["id"], t["no"], board_key, t["title"], t["descr"], tid, t["assignee"],
-                t["priority"], t["due"], t["status"], order, now, now,
+                t["priority"], t["due"], t["status"], t["host"], order, now, now,
                 now if t["status"] == "done" else None,
             ))
 
