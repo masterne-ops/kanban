@@ -12,7 +12,7 @@ import { join } from 'node:path';
 
 import { appendLogEntry, logMarker, LOG_HEADING } from '../lib/devlog.js';
 import { boardForCwd, readLinks, removeLink, renderBriefing, resolveProject, setLink } from '../lib/project-link.js';
-import { boardPaths, formatSyncResult, readSyncState, WorkspaceSync, writeSyncState } from '../lib/sync.js';
+import { boardPaths, formatSyncResult, provisionPath, readSyncState, slugFor, WorkspaceSync, writeSyncState } from '../lib/sync.js';
 
 let failed = 0;
 /**
@@ -105,6 +105,17 @@ await check('round-trips and removes links', async () => {
 });
 
 console.log('• workspace sync');
+await check('a board without a path gets a stable directory name', async () => {
+  assert.equal(slugFor('aiseller', 'board-x'), 'aiseller');
+  assert.equal(slugFor('New Project!', 'board-x'), 'new-project');
+  assert.equal(slugFor('二手寄买', 'board-mvsq7gvm-hwt1gs'), 'project-hwt1gs');
+  assert.equal(slugFor('', 'board-mvsq7gvm-hwt1gs'), 'project-hwt1gs');
+  const base = join(root, 'projects');
+  assert.equal(provisionPath({ key: 'k', label: '二手寄买' }, { root: base }), join(base, 'project-k'));
+  const taken = new Set([join(base, 'aiseller'), join(base, 'aiseller-2')]);
+  assert.equal(provisionPath({ key: 'k', label: 'aiseller' }, { root: base, taken }), join(base, 'aiseller-3'));
+});
+
 /**
  * Minimal registry double.
  * @param {object[]} seed - initial workspaces.

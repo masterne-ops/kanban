@@ -17,6 +17,8 @@
         workspaceSync:
           enabled: true
           pollMinutes: 5        # 0 disables the timer, leaving the tool only
+          autoProvision: true   # a board without a path gets a directory here
+          provisionRoot: ~/Documents/dsh
           deleteWithBoard: true # false keeps the workspace after a board delete
           followOrder: true     # keep board order at the top of the sidebar
 

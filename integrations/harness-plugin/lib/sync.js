@@ -14,6 +14,8 @@ import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
 
+import { mutateState } from './state.js';
+
 /** Durable sync bookkeeping: which paths the board owns right now. */
 export const DEFAULT_STATE_PATH = join(homedir(), '.dsh', 'kanban-workspace-sync.json');
 
@@ -47,18 +49,58 @@ export async function writeSyncState(state, path = DEFAULT_STATE_PATH) {
 /**
  * Board paths in display order.
  * @param {object[]} boards - Kanban boards from the state snapshot.
+ * @param {object} [options] - row options.
+ * @param {boolean} [options.includeMissing] - keep boards whose `localPath` is empty.
  * @returns {{key: string, label: string, path: string, no: number}[]} usable rows.
  */
-export function boardPaths(boards) {
+export function boardPaths(boards, { includeMissing = false } = {}) {
   return (Array.isArray(boards) ? boards : [])
-    .filter((board) => typeof board?.localPath === 'string' && board.localPath.trim() !== '')
+    .filter((board) => includeMissing || (typeof board?.localPath === 'string' && board.localPath.trim() !== ''))
     .map((board) => ({
       key: String(board.key ?? ''),
       label: String(board.label ?? board.key ?? ''),
-      path: board.localPath.trim(),
+      path: typeof board.localPath === 'string' ? board.localPath.trim() : '',
       no: Number.isInteger(board.no) ? board.no : 0,
     }))
     .sort((left, right) => left.no - right.no);
+}
+
+/**
+ * Directory name for a board that has no path yet.
+ *
+ * Labels are Chinese most of the time, and a transliteration library is not worth
+ * the dependency, so a label that yields no ASCII slug falls back to the board key
+ * tail — short, stable, and the workspace title stays the label anyway.
+ *
+ * @param {string} label - board label.
+ * @param {string} key - board key.
+ * @returns {string} one path segment.
+ */
+export function slugFor(label, key) {
+  const base = String(label ?? '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^a-z0-9]+/gu, '-')
+    .replace(/^-+|-+$/gu, '');
+  if (base.length >= 2) return base;
+  const tail = String(key ?? '').replace(/^board-/u, '').slice(-6).replace(/[^a-z0-9]/giu, '');
+  return `project-${tail === '' ? 'new' : tail}`;
+}
+
+/**
+ * Directory a board should live in when it has no `localPath`.
+ * @param {object} board - `{key,label,no}`.
+ * @param {object} options - `{root, taken}`.
+ * @returns {string} absolute directory path.
+ */
+export function provisionPath(board, { root, taken = new Set() } = {}) {
+  const base = join(root, slugFor(board.label, board.key));
+  if (!taken.has(base)) return base;
+  for (let index = 2; index < 100; index += 1) {
+    const candidate = `${base}-${index}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+  return `${base}-${Date.now()}`;
 }
 
 /**
@@ -82,6 +124,7 @@ export class WorkspaceSync {
     this.statePath = statePath;
     this.log = log;
     this.lastResult = null;
+    this.provisionRoot = String(config.provisionRoot ?? '').replace(/^~(?=\/|$)/u, homedir()) || join(homedir(), 'Documents', 'dsh');
   }
 
   /**
@@ -99,7 +142,9 @@ export class WorkspaceSync {
 
   async #sync(options) {
     const snapshot = await this.client.getState(options);
-    const boards = boardPaths(snapshot?.state?.boards);
+    // Boards without a path are kept in the row list so they can be provisioned
+    // instead of silently disappearing from the sidebar.
+    const boards = boardPaths(snapshot?.state?.boards, { includeMissing: true });
     const previous = await readSyncState(this.statePath);
     const entities = this.registry.list();
     const byPath = new Map(entities.map((entity) => [entity.path, entity]));
@@ -109,9 +154,33 @@ export class WorkspaceSync {
     const renamed = [];
     const skipped = [];
     const deleted = [];
+    const provisioned = [];
     const managed = {};
+    const taken = new Set(entities.map((entity) => entity.path));
+    const autoProvision = this.config.autoProvision !== false;
+    /** @type {Record<string, {path: string, label: string}>} boards that got a path */
+    const writeBack = {};
 
     for (const board of boards) {
+      if (board.path === '') {
+        if (!autoProvision) {
+          skipped.push(`${board.label}（未设置项目目录，自动建目录已关闭）`);
+          continue;
+        }
+        // A board created in the web UI has no path yet; give it a directory and
+        // write the path back so the board shows where its work lives.
+        const target = provisionPath(board, { root: this.provisionRoot, taken });
+        try {
+          await mkdir(target, { recursive: true });
+        } catch (error) {
+          skipped.push(`${board.label}（无法创建目录 ${target}：${error?.message ?? error}）`);
+          continue;
+        }
+        taken.add(target);
+        board.path = target;
+        writeBack[board.key] = { path: target, label: board.label };
+        provisioned.push(`${board.label} → ${target}`);
+      }
       let isDirectory = true;
       try {
         isDirectory = (await stat(board.path)).isDirectory();
@@ -149,7 +218,26 @@ export class WorkspaceSync {
 
     await writeSyncState({ managed, syncedAt: new Date().toISOString() }, this.statePath);
 
-    const result = { created, healed, renamed, deleted, skipped, total: boards.length };
+    // The board is the source of truth, so a provisioned directory is only real
+    // once the board itself carries the path (the web UI shows it from there).
+    if (Object.keys(writeBack).length > 0) {
+      if (typeof this.client.putState === 'function') {
+        try {
+          await mutateState(this.client, options, (state) => {
+            for (const entry of state.boards ?? []) {
+              const next = writeBack[entry.key];
+              if (next !== undefined) entry.localPath = next.path;
+            }
+          });
+        } catch (error) {
+          this.log(`写入项目目录失败：${error?.message ?? error}`);
+        }
+      } else {
+        this.log('客户端不支持写状态，项目目录未回写');
+      }
+    }
+
+    const result = { created, healed, renamed, deleted, provisioned, skipped, total: boards.length };
     this.lastResult = result;
     return result;
   }
@@ -184,6 +272,7 @@ export class WorkspaceSync {
  */
 export function formatSyncResult(result) {
   const parts = [];
+  if ((result.provisioned ?? []).length > 0) parts.push(`建目录 ${result.provisioned.join('、')}`);
   if (result.created.length > 0) parts.push(`新建 ${result.created.join('、')}`);
   if (result.healed.length > 0) parts.push(`重建（看板管理，删除会被恢复）${result.healed.join('、')}`);
   if (result.renamed.length > 0) parts.push(`改名 ${result.renamed.join('、')}`);
