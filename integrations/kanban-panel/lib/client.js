@@ -164,7 +164,14 @@ window.__ModuleLoader__.load({
 		 * @param doc - the browser document.
 		 */
 		function ensureStyles(doc) {
-			if (doc === undefined || doc.getElementById(STYLE_ID) !== null) return;
+			if (doc === undefined) return;
+			const existing = doc.getElementById(STYLE_ID);
+			if (existing !== null) {
+				// A reloaded bundle must replace its own rules: the element survives the
+				// plugin swap, so skipping it would leave the page running stale CSS.
+				if (existing.textContent !== CSS) existing.textContent = CSS;
+				return;
+			}
 			const element = doc.createElement("style");
 			element.id = STYLE_ID;
 			element.textContent = CSS;
