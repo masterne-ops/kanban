@@ -92,6 +92,35 @@ class HostsTest(unittest.TestCase):
             payload.update(bad)
             self.assertEqual(self.request('POST', '/api/hosts/manage', payload)[0], 400, bad)
 
+    def test_agent_host_carries_its_own_transport_and_quota(self):
+        self.login()
+        status, _, raw = self.request('POST', '/api/hosts/manage', {
+            'action': 'create', 'name': 'Gemini · antigravity', 'kind': 'agent',
+        })
+        self.assertEqual(status, 200, raw)
+        host = json.loads(raw)
+        live = json.loads(self.request('GET', '/api/hosts')[2])['hosts'][0]
+        # A cloud agent defaults to plain ssh transport until it is configured.
+        self.assertEqual(live['transport'], 'ssh')
+        self.assertEqual(live['agentId'], '')
+        self.assertEqual(live['quota'], {})
+
+        status, _, raw = self.request('POST', '/api/hosts/manage', {
+            'action': 'update', 'id': host['id'], 'transport': 'http',
+            'agentId': 'antigravity-preview-09-2026', 'quota': {'dailyRuns': 10, 'maxTokens': 50000},
+        })
+        self.assertEqual(status, 200, raw)
+        live = json.loads(self.request('GET', '/api/hosts')[2])['hosts'][0]
+        self.assertEqual(live['kind'], 'agent')
+        self.assertEqual(live['transport'], 'http')
+        self.assertEqual(live['agentId'], 'antigravity-preview-09-2026')
+        self.assertEqual(live['quota']['dailyRuns'], 10)
+
+        for bad in ({'transport': 'carrier-pigeon'}, {'agentId': 'bad id'}, {'agentId': 'a"b'}, {'quota': 'nope'}):
+            payload = {'action': 'update', 'id': host['id']}
+            payload.update(bad)
+            self.assertEqual(self.request('POST', '/api/hosts/manage', payload)[0], 400, bad)
+
     def test_input_limits_and_untrusted_report(self):
         self.login();host=self.create()
         self.assertEqual(self.report(host['token'],{'schema':1,'cpuPercent':101})[0],400)

@@ -12,11 +12,16 @@ HOST_GET = '/api/hosts'
 HOST_POST = {'/api/hosts/manage', '/api/hosts/report'}
 OFFLINE_AFTER = 180
 
+# A cloud agent has no telemetry agent; a successful probe is its heartbeat.
+AGENT_OFFLINE_AFTER = 1800
+
 # Fixed vocabulary: a capability tag is how a task asks for a machine, so free-form
 # synonyms ("gpu" vs "cuda") would silently break matching.
 CAPABILITIES = (
     'rea', 'embedded', 'cuda', 'draw', 'video',
     'build', 'test', 'deploy', 'data', 'edge',
+    # Cloud agents: managed sandboxes that research, browse and generate files.
+    'research',
 )
 
 # Actions the console may run on a host. `raw` stays off unless someone opts in.
@@ -39,7 +44,12 @@ def setup_hosts(conn):
             conn.execute("ALTER TABLE managed_host ADD COLUMN "+column+" TEXT NOT NULL DEFAULT ''")
     for column, ddl in (('shell', "TEXT NOT NULL DEFAULT 'posix'"),
                         ('cluster', 'INTEGER NOT NULL DEFAULT 0'),
-                        ('last_probe', 'INTEGER NOT NULL DEFAULT 0')):
+                        ('last_probe', 'INTEGER NOT NULL DEFAULT 0'),
+                        # A cloud agent has no ssh: it is addressed over HTTP through
+                        # the relay, so it carries its own transport and target id.
+                        ('transport', "TEXT NOT NULL DEFAULT 'ssh'"),
+                        ('agent_id', "TEXT NOT NULL DEFAULT ''"),
+                        ('quota', "TEXT NOT NULL DEFAULT '{}'")):
         if column not in {r[1] for r in conn.execute('PRAGMA table_info(managed_host)')}:
             conn.execute("ALTER TABLE managed_host ADD COLUMN "+column+" "+ddl)
     conn.execute('CREATE INDEX IF NOT EXISTS managed_host_owner ON managed_host(username,archived)')
@@ -49,6 +59,16 @@ def text(value, limit):
     if not isinstance(value, str) or len(value) > limit or any(ord(c) < 32 and c not in '\n\t' for c in value):
         raise ValueError('字段格式或长度不正确')
     return value.strip()
+
+
+def tag_text(value, limit):
+    """Validate a short single-token field (an agent id, a transport label)."""
+    if value is None or value == '':
+        return ''
+    text_value = text(value, limit)
+    if any(ch in text_value for ch in ' \t\n\r"\''):
+        raise ValueError('字段不能包含空白或引号')
+    return text_value
 
 
 def tag_list(value, allowed, label):
@@ -135,12 +155,22 @@ def public_host(row, now):
     item['capabilities'] = tags(row['capabilities'])
     item['control'] = tags(row['control'])
     item['shell'] = row['shell'] or 'posix'
+    item['transport'] = row['transport'] or 'ssh'
+    item['agentId'] = row['agent_id']
+    try:
+        item['quota'] = json.loads(row['quota'] or '{}')
+    except ValueError:
+        item['quota'] = {}
     item['lastProbe'] = row['last_probe']
     try:
         item['agents'] = json.loads(row['agents'] or '{}')
     except ValueError:
         item['agents'] = {}
-    item['status'] = 'pending' if not row['last_seen'] else 'online' if now-row['last_seen'] <= OFFLINE_AFTER else 'offline'
+    if (row['transport'] or 'ssh') == 'http' or row['kind'] == 'agent':
+        probed = row['last_probe'] or 0
+        item['status'] = 'pending' if not probed else 'online' if now-probed <= AGENT_OFFLINE_AFTER else 'offline'
+    else:
+        item['status'] = 'pending' if not row['last_seen'] else 'online' if now-row['last_seen'] <= OFFLINE_AFTER else 'offline'
     item['report'] = json.loads(row['report'])
     return item
 
@@ -214,7 +244,7 @@ class HostMixin:
                 if not name:
                     raise ValueError('请填写主机名称')
                 kind = payload.get('kind', 'other')
-                if kind not in ('windows', 'mac', 'linux', 'box', 'other'):
+                if kind not in ('windows', 'mac', 'linux', 'box', 'agent', 'other'):
                     raise ValueError('请选择主机类型')
                 token, ident = 'kh_' + secrets.token_urlsafe(32), uuid4().hex
                 conn.execute('INSERT INTO managed_host(id,username,name,kind,notes,token_hash,created) VALUES(?,?,?,?,?,?,?)', (ident, owner, name, kind, text(payload.get('notes', ''), 4000), hashlib.sha256(token.encode()).hexdigest(), int(time.time())))
@@ -238,6 +268,24 @@ class HostMixin:
                 shell = row['shell'] or 'posix'
                 if 'shell' in payload:
                     shell = payload.get('shell') if payload.get('shell') in SHELLS else shell
+                transport = row['transport'] or 'ssh'
+                if 'transport' in payload:
+                    requested = payload.get('transport')
+                    if requested not in ('ssh', 'http'):
+                        raise ValueError('不支持的传输方式：' + str(requested))
+                    transport = requested
+                agent_id = row['agent_id'] or ''
+                if 'agentId' in payload:
+                    agent_id = tag_text(payload.get('agentId'), 120)
+                quota = row['quota'] or '{}'
+                if 'quota' in payload:
+                    candidate = payload.get('quota')
+                    if not isinstance(candidate, dict):
+                        raise ValueError('配额必须是对象')
+                    encoded = json.dumps(candidate, ensure_ascii=False)
+                    if len(encoded) > 2000:
+                        raise ValueError('配额配置过大')
+                    quota = encoded
                 agents = row['agents'] or '{}'
                 last_probe = row['last_probe']
                 if 'agents' in payload:
@@ -248,7 +296,7 @@ class HostMixin:
                     if len(encoded) > 4000:
                         raise ValueError('探测结果过大')
                     agents, last_probe = encoded, int(time.time())
-                conn.execute('UPDATE managed_host SET name=?,notes=?,public_address=?,ssh_command=?,ssh_notes=?,cluster=?,capabilities=?,control=?,shell=?,agents=?,last_probe=? WHERE id=?', (name, text(payload.get('notes', row['notes']), 4000), public_address(payload.get('publicAddress', row['public_address'])), text(payload.get('sshCommand',row['ssh_command']), 2000), text(payload.get('sshNotes',row['ssh_notes']), 4000), cluster, capabilities, control, shell, agents, last_probe, row['id']))
+                conn.execute('UPDATE managed_host SET name=?,notes=?,public_address=?,ssh_command=?,ssh_notes=?,cluster=?,capabilities=?,control=?,shell=?,agents=?,last_probe=?,transport=?,agent_id=?,quota=? WHERE id=?', (name, text(payload.get('notes', row['notes']), 4000), public_address(payload.get('publicAddress', row['public_address'])), text(payload.get('sshCommand',row['ssh_command']), 2000), text(payload.get('sshNotes',row['ssh_notes']), 4000), cluster, capabilities, control, shell, agents, last_probe, transport, agent_id, quota, row['id']))
             elif action == 'rotate':
                 token = 'kh_' + secrets.token_urlsafe(32)
                 conn.execute('UPDATE managed_host SET token_hash=?,last_seen=0 WHERE id=?', (hashlib.sha256(token.encode()).hexdigest(), row['id']))
