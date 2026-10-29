@@ -72,6 +72,25 @@ tooltip 里带「运行中 N」。
 固定右上角的同款灯条；一旦会话头部的灯挂载，停靠版自动隐藏（`headerMounts` 计数），
 不会出现两条重复的灯。
 
+## 云端 agent 主机（`kind=agent` / `transport=http`）
+
+一台没有 SSH 的「虚拟主机」：工作发生在 Google 的托管沙箱里，我们只发请求、收产物。
+出口经中转机 `47.79.34.129` 上的一段固定小程序（`gagent`），**不开监听端口、不做代理**，
+密钥走 SSH 的 stdin 一次一传（见 `docs/云端Agent作为主机.md`）。
+
+| 能力 | 路由 `POST /host-console/api/agent` |
+|---|---|
+| 探活 | `{action:'probe'}` → `op:ping`，成功即记 `last_probe`（agent 的在线判定靠它，不靠 `last_seen`） |
+| 派单 | `{action:'submit', taskId}` → `op:create`（`background:true`），把 `interactionId` 记进作业库，并把 `task.host` 写成这台 agent |
+| 状态 | `{action:'poll', taskId}` → `op:get`，完成时把 `output_text` 与 usage 写回作业库 |
+| 产物 | `{action:'artifacts', taskId}` → `op:files`；`{action:'download', taskId, path}` → `op:download`，落盘到 `~/.dsh/host-console/artifacts/<taskId>/` |
+| 回收 | `{action:'drop', taskId}` → `op:delete-env` |
+
+- **配额**：`managed_host.quota`（`{dailyRuns}`）→ 面板上「今日 n/N」，超了 `submit` 返回 429；
+- **匹配**：agent 主机参与同一套能力匹配（新增固定能力 `research`），`load()` 用「今日已跑次数 / 日配额」代替 CPU；
+- **作业库**：`~/.dsh/host-console/agent-jobs.json`（任务 → interaction、状态、usage、产物路径），原子写、保留最近 200 条完成记录；
+- **面板**：agent 卡片用「配额 + 云端作业列表」代替 CPU/MEM 条，作业行上有刷新/列产物/取回/回收。
+
 ## 探测（`lib/probe.js`）
 
 一条固定命令，不是用户输入：

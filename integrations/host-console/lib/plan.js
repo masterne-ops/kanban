@@ -10,6 +10,8 @@
 export const CAPABILITIES = [
   'rea', 'embedded', 'cuda', 'draw', 'video',
   'build', 'test', 'deploy', 'data', 'edge',
+  // Cloud agents: work that happens in a managed sandbox.
+  'research',
 ];
 
 /** Human labels for the vocabulary. */
@@ -24,6 +26,7 @@ export const CAPABILITY_LABELS = {
   deploy: '部署',
   data: '数据',
   edge: '边缘常驻',
+  research: '调研/检索',
 };
 
 /** A task finished in any of these states needs no machine. */
@@ -41,16 +44,34 @@ export function requirements(task) {
 
 /**
  * Whether a host is inside the cluster and currently reachable.
+ *
+ * A machine proves itself with telemetry (`last_seen`); a cloud agent has no
+ * agent process to report, so it proves itself with the last successful probe.
+ *
  * @param {object} host - board host record.
  * @param {number} now - current epoch seconds.
- * @param {number} offlineAfter - staleness window.
+ * @param {number} offlineAfter - staleness window for telemetry.
+ * @param {number} [agentOnlineMinutes] - staleness window for an agent probe.
  * @returns {boolean} whether it may take work.
  */
-export function usable(host, now, offlineAfter) {
+export function usable(host, now, offlineAfter, agentOnlineMinutes = 30) {
   if (host?.archived) return false;
   if (host?.cluster !== true) return false;
+  if (isAgentHost(host)) {
+    const probed = Number(host?.last_probe ?? 0);
+    return probed > 0 && now - probed <= Math.max(60, agentOnlineMinutes * 60);
+  }
   const seen = Number(host?.last_seen ?? 0);
   return seen > 0 && now - seen <= offlineAfter;
+}
+
+/**
+ * Whether a host runs work behind an API rather than over ssh.
+ * @param {object} host - board host record.
+ * @returns {boolean} true for cloud agents.
+ */
+export function isAgentHost(host) {
+  return host?.transport === 'http' || host?.kind === 'agent';
 }
 
 /**
@@ -79,6 +100,9 @@ export function lampOf(host, running = 0) {
  * @returns {number} 0–100, or 0 when unknown.
  */
 export function load(host) {
+  if (host?.runsToday !== undefined && host?.dailyRuns) {
+    return Math.min(100, Math.round((Number(host.runsToday) / Number(host.dailyRuns)) * 100));
+  }
   const report = host?.report ?? {};
   const cpu = Number(report.cpuPercent);
   const memory = Number(report.memoryPercent);

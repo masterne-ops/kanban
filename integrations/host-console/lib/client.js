@@ -17,6 +17,7 @@ window.__ModuleLoader__.load({
 		const PROBE_URL = "/host-console/api/probe";
 		const ASSIGN_URL = "/host-console/api/assign";
 		const TAG_URL = "/host-console/api/tag";
+		const AGENT_URL = "/host-console/api/agent";
 		/** Background refresh. */
 		const REFRESH_MS = 30_000;
 		//#endregion
@@ -57,6 +58,22 @@ window.__ModuleLoader__.load({
 			"label.needs": "需要",
 			"label.sshNotReady": "SSH 命令不可执行",
 			"lights.open": "打开主机控制台",
+			"agent.kind": "云端 agent",
+			"agent.id": "agent",
+			"agent.quota": "今日 {used}/{limit}",
+			"agent.noQuota": "今日 {used} 次",
+			"agent.dispatch": "派单",
+			"agent.poll": "刷新状态",
+			"agent.artifacts": "列产物",
+			"agent.download": "取回产物",
+			"agent.drop": "回收沙箱",
+			"agent.jobs": "云端作业",
+			"agent.noJobs": "还没有云端作业",
+			"agent.status.submitted": "已提交",
+			"agent.status.in_progress": "执行中",
+			"agent.status.completed": "已完成",
+			"agent.status.failed": "失败",
+			"agent.status.cancelled": "已回收",
 			"lights.running": "运行中",
 			"lights.outside": "未挂入",
 			"lights.none": "没有主机",
@@ -103,6 +120,22 @@ window.__ModuleLoader__.load({
 			"label.needs": "needs",
 			"label.sshNotReady": "SSH command not executable",
 			"lights.open": "Open the host console",
+			"agent.kind": "Cloud agent",
+			"agent.id": "agent",
+			"agent.quota": "today {used}/{limit}",
+			"agent.noQuota": "today {used}",
+			"agent.dispatch": "Dispatch",
+			"agent.poll": "Refresh",
+			"agent.artifacts": "List files",
+			"agent.download": "Fetch file",
+			"agent.drop": "Drop sandbox",
+			"agent.jobs": "Cloud jobs",
+			"agent.noJobs": "No cloud jobs yet",
+			"agent.status.submitted": "submitted",
+			"agent.status.in_progress": "running",
+			"agent.status.completed": "completed",
+			"agent.status.failed": "failed",
+			"agent.status.cancelled": "dropped",
 			"lights.running": "running",
 			"lights.outside": "not joined",
 			"lights.none": "no hosts",
@@ -190,6 +223,15 @@ window.__ModuleLoader__.load({
 			"@keyframes hcl-pulse{0%,100%{opacity:1}50%{opacity:.45}}",
 			"@media (prefers-reduced-motion:reduce){.hcl-dot.is-busy{animation:none}}",
 			".hcl-dot.is-idle{background:transparent;box-shadow:inset 0 0 0 1.5px rgba(127,127,127,.6)}",
+			".hca{display:flex;flex-direction:column;gap:6px;border-top:.5px dashed var(--dsw-alias-border-l3,rgba(127,127,127,.3));padding-top:8px;margin-top:2px}",
+			".hca-row{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--dsw-alias-label-tertiary,inherit)}",
+			".hca-id{font-family:var(--ds-font-family-code,monospace);font-size:10px}",
+			".hca-quota{margin-left:auto;font-variant-numeric:tabular-nums}",
+			".hca-job{display:flex;flex-direction:column;gap:2px;border:.5px solid var(--dsw-alias-border-l3,rgba(127,127,127,.25));border-radius:8px;padding:5px 8px;font-size:11px}",
+			".hca-job-head{display:flex;align-items:center;gap:6px}",
+			".hca-job-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}",
+			".hca-job-meta{color:var(--dsw-alias-label-tertiary,inherit);font-variant-numeric:tabular-nums}",
+			".hca-actions{display:flex;flex-wrap:wrap;gap:4px}",
 			".hcl-dock{position:fixed;top:10px;right:18px;z-index:6;pointer-events:auto}",
 			".hcl.is-docked{background:var(--dsw-alias-bg-layer-1,rgba(127,127,127,.08));border:.5px solid var(--dsw-alias-border-l3,rgba(127,127,127,.3));padding:5px 9px}",
 			".hcl-more{font-size:10px;color:var(--dsw-alias-label-tertiary,inherit);font-variant-numeric:tabular-nums}",
@@ -327,8 +369,89 @@ window.__ModuleLoader__.load({
 			);
 		}
 
+		/** One cloud job: status, usage, and the actions that move it forward. */
+		function AgentJob({ job, task, t, busy, onAgent }) {
+			const label = t(`agent.status.${job.status}`) === `agent.status.${job.status}` ? job.status : t(`agent.status.${job.status}`);
+			const usage = job.usage && job.usage.total_tokens ? `${job.usage.total_tokens} tok` : "";
+			const artifacts = Array.isArray(job.artifacts) ? job.artifacts : [];
+			return React.createElement(
+				"div",
+				{ className: "hca-job", "data-agent-job": job.taskId },
+				React.createElement(
+					"div",
+					{ className: "hca-job-head" },
+					React.createElement("span", { className: "hca-job-title", title: task?.title ?? job.taskId }, task?.title ?? job.taskId),
+					React.createElement("span", { className: "hca-job-meta" }, [label, usage].filter(Boolean).join(" · ")),
+				),
+				artifacts.length === 0
+					? null
+					: React.createElement("div", { className: "hca-job-meta" }, artifacts.map((entry) => `${entry.path} (${entry.bytes}B)`).join(" · ")),
+				React.createElement(
+					"div",
+					{ className: "hca-actions" },
+					React.createElement("button", { type: "button", className: "hcp-btn", disabled: busy, onClick: () => onAgent(job.taskId, "poll") }, t("agent.poll")),
+					job.status === "completed"
+						? React.createElement("button", { type: "button", className: "hcp-btn", disabled: busy, onClick: () => onAgent(job.taskId, "artifacts") }, t("agent.artifacts"))
+						: null,
+					job.status === "completed"
+						? React.createElement("button", { type: "button", className: "hcp-btn is-primary", disabled: busy, onClick: () => onAgent(job.taskId, "download", job.lastArtifact ?? "workspace/chart.png") }, t("agent.download"))
+						: null,
+					job.status === "completed" || job.status === "failed"
+						? React.createElement("button", { type: "button", className: "hcp-btn is-danger", disabled: busy, onClick: () => onAgent(job.taskId, "drop") }, t("agent.drop"))
+						: null,
+				),
+			);
+		}
+
+		/**
+		 * The cloud-agent block of a host card: identity, quota and its jobs.
+		 *
+		 * Dispatched work is chosen by the caller through `onDispatch(task)`; the
+		 * block only shows what runs and offers the per-job controls.
+		 */
+		function AgentBlock({ host, t, busy, tasksById, onAgent, onDispatch }) {
+			const quota = host.dailyRuns
+				? fill(t("agent.quota"), { used: host.runsToday, limit: host.dailyRuns })
+				: fill(t("agent.noQuota"), { used: host.runsToday });
+			const jobs = Array.isArray(host.jobs) ? host.jobs : [];
+			const assigned = Array.isArray(host.tasks) ? host.tasks : [];
+			return React.createElement(
+				"div",
+				{ className: "hca", "data-agent-host": host.id },
+				React.createElement(
+					"div",
+					{ className: "hca-row" },
+					React.createElement("span", { className: "hca-id" }, `${t("agent.id")} ${host.agentId || "—"}`),
+					React.createElement("span", { className: "hca-quota" }, quota),
+				),
+				React.createElement(
+					"div",
+					{ className: "hca-row" },
+					React.createElement("span", null, `${t("agent.jobs")} ${jobs.length}`),
+					assigned.length === 0
+						? null
+						: React.createElement("button", {
+							type: "button",
+							className: "hcp-btn is-primary",
+							disabled: busy,
+							onClick: () => onDispatch(assigned[0]),
+						}, `${t("agent.dispatch")} #${assigned[0].no}`),
+				),
+				jobs.length === 0
+					? React.createElement("div", { className: "hcp-empty" }, t("agent.noJobs"))
+					: jobs.map((job) => React.createElement(AgentJob, {
+						key: job.taskId,
+						job,
+						task: tasksById?.[job.taskId] ?? assigned.find((row) => row.id === job.taskId),
+						t,
+						busy,
+						onAgent: (taskId, action, path) => onAgent(taskId, action, path),
+					})),
+			);
+		}
+
 		/** One machine: membership, capabilities, facts, actions, running tasks. */
-		function HostCard({ host, vocabulary, t, busy, onToggleCluster, onToggleCapability, onProbe, onUnassign }) {
+		function HostCard({ host, vocabulary, t, busy, onToggleCluster, onToggleCapability, onProbe, onUnassign, onAgent, onDispatch, tasksById }) {
 			const statusClass = host.status === "online" ? "hcp-dot is-online" : host.status === "offline" ? "hcp-dot is-offline" : "hcp-dot";
 			const agents = host.agents ?? {};
 			const probeLine = host.lastProbe > 0
@@ -404,12 +527,15 @@ window.__ModuleLoader__.load({
 					{ className: "hcp-facts" },
 					React.createElement("span", { title: host.sshReady ? host.sshCommand : t("label.sshNotReady") }, probeLine),
 				),
+				host.transport === "http"
+					? React.createElement(AgentBlock, { host, t, busy, tasksById, onAgent, onDispatch })
+					: null,
 				React.createElement(
 					"div",
 					{ className: "hcp-chips" },
 					React.createElement(
 						"button",
-						{ type: "button", className: "hcp-btn", disabled: busy || !host.sshReady, onClick: () => onProbe(host) },
+						{ type: "button", className: "hcp-btn", disabled: busy || (host.transport !== "http" && !host.sshReady), onClick: () => onProbe(host) },
 						busy ? t("action.probing") : t("action.probe"),
 					),
 					React.createElement(
@@ -506,6 +632,7 @@ window.__ModuleLoader__.load({
 				return act(host.id, () => post(HOST_URL, { id: host.id, capabilities: next }));
 			};
 			const onProbe = (host) => act(host.id, () => post(PROBE_URL, { id: host.id }));
+			const onSubmit = (host, task) => act(host.id, () => post(AGENT_URL, { id: host.id, action: "submit", taskId: task.id }));
 			const onAssign = (row, hostId) => act(row.id, () => post(ASSIGN_URL, { taskId: row.id, hostId }));
 			const onTag = (row, capability) => act(row.id, () => post(TAG_URL, { taskId: row.id, capability, on: true }));
 			const onUnassign = (task) => act(task.id, () => post(ASSIGN_URL, { taskId: task.id, hostId: "" }));
@@ -561,6 +688,9 @@ window.__ModuleLoader__.load({
 								onToggleCapability,
 								onProbe,
 								onUnassign,
+								onAgent: (taskId, action, path) => act(taskId, () => post(AGENT_URL, { id: host.id, action, taskId, ...(path === undefined ? {} : { path }) })),
+								onDispatch: (task) => onSubmit(host, task),
+								tasksById: Object.fromEntries((data.queue ?? []).concat(data.unmatched ?? []).map((row) => [row.id, row])),
 							})),
 						),
 				data === null ? null : React.createElement(

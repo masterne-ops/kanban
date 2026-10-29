@@ -14,11 +14,14 @@
  */
 
 import { appendFileSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { ConsoleError, KanbanApi, normalizeBaseUrl } from './lib/api.js';
-import { CAPABILITIES, CAPABILITY_LABELS, load, plan, requirements } from './lib/plan.js';
+import { AgentError, fetchArtifact, listArtifacts, pollTask, probeAgent, submitTask, dropSandbox } from './lib/agent.js';
+import { applyPoll, jobsForHost, readJobs, recordJob, runsToday, writeJobs } from './lib/jobs.js';
+import { CAPABILITIES, CAPABILITY_LABELS, isAgentHost, load, plan, requirements } from './lib/plan.js';
 import { effectiveShell, probeHost, validSshCommand } from './lib/probe.js';
 
 /** Stable Loader identity. */
@@ -42,8 +45,14 @@ export const ASSIGN_PATH = `${ROUTE_PREFIX}/api/assign`;
 /** Capability-tagging path for a task. */
 export const TAG_PATH = `${ROUTE_PREFIX}/api/tag`;
 
+/** Cloud-agent operations: probe / submit / poll / artifacts / download / drop. */
+export const AGENT_PATH = `${ROUTE_PREFIX}/api/agent`;
+
 /** Default credential reference. */
 const DEFAULT_PASSWORD_REF = 'KANBAN_PASSWORD';
+
+/** Credential reference holding the Gemini API key for cloud-agent calls. */
+const DEFAULT_AGENT_KEY_REF = 'GEMINI_API_KEY';
 
 /** Largest accepted request body. */
 const MAX_BODY = 64 * 1024;
@@ -168,10 +177,20 @@ function readBody(req) {
  * @param {object} options - shaping options.
  * @returns {object} the read model.
  */
-export function buildOverview(hosts, tasks, { generatedAt = new Date().toISOString(), offlineAfter = 180 } = {}) {
+export function buildOverview(hosts, tasks, { generatedAt = new Date().toISOString(), offlineAfter = 180, agentOnlineMinutes = 30, jobs = { jobs: {} } } = {}) {
   const now = Math.floor(Date.now() / 1000);
-  const { queue, assigned, unmatched } = plan(tasks, hosts, { now, offlineAfter });
-  const rows = (Array.isArray(hosts) ? hosts : []).map((host) => {
+  const enriched = (Array.isArray(hosts) ? hosts : []).map((host) => {
+    if (!isAgentHost(host)) return host;
+    const quota = host.quota ?? {};
+    const dailyRuns = Number(quota.dailyRuns);
+    return {
+      ...host,
+      runsToday: runsToday(jobs, host.id),
+      ...(Number.isFinite(dailyRuns) && dailyRuns > 0 ? { dailyRuns } : {}),
+    };
+  });
+  const { queue, assigned, unmatched } = plan(tasks, enriched, { now, offlineAfter, agentOnlineMinutes });
+  const rows = enriched.map((host) => {
     const report = host.report ?? {};
     return {
       id: host.id,
@@ -188,6 +207,11 @@ export function buildOverview(hosts, tasks, { generatedAt = new Date().toISOStri
       publicAddress: host.publicAddress ?? '',
       sshCommand: host.sshCommand ?? '',
       sshReady: validSshCommand(host.sshCommand ?? ''),
+      transport: isAgentHost(host) ? 'http' : 'ssh',
+      agentId: String(host.agentId ?? ''),
+      runsToday: Number(host.runsToday ?? 0),
+      dailyRuns: Number.isFinite(Number(host.dailyRuns)) ? Number(host.dailyRuns) : null,
+      jobs: isAgentHost(host) ? jobsForHost(jobs, host.id).slice(0, 5) : [],
       load: Math.round(load(host)),
       os: String(report.os ?? ''),
       hostname: String(report.hostname ?? ''),
@@ -228,10 +252,19 @@ export function buildOverview(hosts, tasks, { generatedAt = new Date().toISOStri
  * @param {Function} [options.probe] - probe implementation (tests inject one).
  * @returns {(req: object, res: object) => Promise<void>} the handler.
  */
-export function createHandler({ api, config, log, probe = probeHost }) {
+export function createHandler({ api, config, log, probe = probeHost, agentKey = async () => '', agent = {}, jobsPath }) {
   const note = typeof log === 'function' ? log : () => {};
   const writesEnabled = config?.write?.enabled !== false;
   const probeConfig = { timeoutMs: 25_000, ...(config?.probe ?? {}) };
+  const agentConfig = { enabled: true, relay: undefined, identity: undefined, timeoutMs: 150_000, ...(config?.agent ?? {}) };
+  /** Transport options for one call, resolved lazily so config edits apply. */
+  const agentOptions = async () => ({
+    key: await agentKey(),
+    relay: agentConfig.relay,
+    identity: agentConfig.identity,
+    timeoutMs: agentConfig.timeoutMs,
+    run: agent.run,
+  });
 
   /**
    * Read hosts + tasks together.
@@ -249,7 +282,8 @@ export function createHandler({ api, config, log, probe = probeHost }) {
   const routes = {
     async [OVERVIEW_PATH]() {
       const { hosts, tasks, offlineAfter } = await readBoard();
-      return buildOverview(hosts, tasks, { offlineAfter, generatedAt: new Date().toISOString() });
+      const jobs = await readJobs(jobsPath);
+      return buildOverview(hosts, tasks, { offlineAfter, jobs, generatedAt: new Date().toISOString() });
     },
 
     async [HOST_PATH](body) {
@@ -265,7 +299,7 @@ export function createHandler({ api, config, log, probe = probeHost }) {
       const { hosts, tasks, offlineAfter } = await readBoard();
       const updated = hosts.find((host) => host.id === id);
       if (updated === undefined) throw new ConsoleError('主机不存在。', { code: 'NOT_FOUND', status: 404 });
-      return { ok: true, overview: buildOverview(hosts, tasks, { offlineAfter }) };
+      return { ok: true, overview: buildOverview(hosts, tasks, { offlineAfter, jobs: await readJobs(jobsPath) }) };
     },
 
     async [PROBE_PATH](body) {
@@ -275,6 +309,13 @@ export function createHandler({ api, config, log, probe = probeHost }) {
       const { hosts } = await readBoard();
       const host = hosts.find((item) => item.id === id);
       if (host === undefined) throw new ConsoleError('主机不存在。', { code: 'NOT_FOUND', status: 404 });
+      if (isAgentHost(host)) {
+        const facts = await probeAgent({ ...(await agentOptions()), agentId: host.agentId });
+        await api.manage({ action: 'update', id, agents: { ...(host.agents ?? {}), ...facts, probedAt: new Date().toISOString() } });
+        note(`[host-console] probe agent ${host.name}: models=${facts.models}`);
+        const fresh = await readBoard();
+        return { ok: true, facts, error: '', overview: buildOverview(fresh.hosts, fresh.tasks, { offlineAfter: fresh.offlineAfter, jobs: await readJobs(jobsPath) }) };
+      }
       const result = await probe(host, { timeoutMs: probeConfig.timeoutMs });
       if (result.ok) {
         const detected = String(result.facts.os ?? '');
@@ -284,7 +325,7 @@ export function createHandler({ api, config, log, probe = probeHost }) {
       }
       note(`[host-console] probe ${host.name}: ${result.ok ? 'ok' : result.error}`);
       const { hosts: fresh, tasks, offlineAfter } = await readBoard();
-      return { ok: result.ok, facts: result.facts, error: result.error ?? '', overview: buildOverview(fresh, tasks, { offlineAfter }) };
+      return { ok: result.ok, facts: result.facts, error: result.error ?? '', overview: buildOverview(fresh, tasks, { offlineAfter, jobs: await readJobs(jobsPath) }) };
     },
 
     async [TAG_PATH](body) {
@@ -305,7 +346,104 @@ export function createHandler({ api, config, log, probe = probeHost }) {
       });
       const { hosts, tasks, offlineAfter } = await readBoard();
       note(`[host-console] tag ${taskId} ${on ? '+' : '-'}${capability}`);
-      return { ok: true, tagging: outcome.value, overview: buildOverview(hosts, tasks, { offlineAfter }) };
+      return { ok: true, tagging: outcome.value, overview: buildOverview(hosts, tasks, { offlineAfter, jobs: await readJobs(jobsPath) }) };
+    },
+
+    async [AGENT_PATH](body) {
+      if (!writesEnabled) throw new ConsoleError('主机写入已关闭（write.enabled=false）。', { code: 'DISABLED', status: 403 });
+      if (agentConfig.enabled === false) throw new ConsoleError('云端 agent 已关闭（agent.enabled=false）。', { code: 'DISABLED', status: 403 });
+      const action = String(body.action ?? '').trim();
+      const hostId = String(body.id ?? '').trim();
+      const { hosts, tasks, offlineAfter } = await readBoard();
+      const host = hosts.find((item) => item.id === hostId);
+      if (host === undefined) throw new ConsoleError('主机不存在。', { code: 'NOT_FOUND', status: 404 });
+      if (!isAgentHost(host)) throw new ConsoleError('这台主机不是云端 agent。', { code: 'BAD_REQUEST', status: 400 });
+      const options = await agentOptions();
+
+      if (action === 'probe') {
+        const facts = await probeAgent({ ...options, agentId: host.agentId });
+        await api.manage({ action: 'update', id: hostId, agents: { ...(host.agents ?? {}), ...facts, probedAt: new Date().toISOString() } });
+        note(`[host-console] probe agent ${host.name}: models=${facts.models}`);
+        const fresh = await readBoard();
+        return { ok: true, facts, overview: buildOverview(fresh.hosts, fresh.tasks, { offlineAfter: fresh.offlineAfter, jobs: await readJobs(jobsPath) }) };
+      }
+
+      if (action === 'submit') {
+        const taskId = String(body.taskId ?? '').trim();
+        const task = tasks.find((item) => item.id === taskId);
+        if (task === undefined) throw new ConsoleError(`任务不存在：${taskId}`, { code: 'NOT_FOUND', status: 404 });
+        const store = await readJobs(jobsPath);
+        const quota = host.quota ?? {};
+        const dailyRuns = Number(quota.dailyRuns);
+        if (Number.isFinite(dailyRuns) && dailyRuns > 0 && runsToday(store, host.id) >= dailyRuns) {
+          throw new ConsoleError(`这台 agent 今天的配额（${dailyRuns} 次）已经用完。`, { code: 'QUOTA', status: 429 });
+        }
+        const input = [`#${task.no} ${task.title}`, task.desc ?? '', task.accept ? `验收：${task.accept}` : '']
+          .filter((part) => String(part).trim() !== '')
+          .join('\n\n');
+        const handle = await submitTask({ ...options, agentId: host.agentId, input });
+        recordJob(store, { taskId, hostId: host.id, agentId: host.agentId, ...handle });
+        await writeJobs(store, jobsPath);
+        await api.mutate((state) => {
+          const target = (state.tasks ?? []).find((item) => item.id === taskId);
+          if (target !== undefined) target.host = host.id;
+        });
+        note(`[host-console] submit ${taskId} → ${host.name} (${handle.interactionId})`);
+        const fresh = await readBoard();
+        return { ok: true, job: store.jobs[taskId], overview: buildOverview(fresh.hosts, fresh.tasks, { offlineAfter: fresh.offlineAfter, jobs: store }) };
+      }
+
+      if (action === 'poll') {
+        const taskId = String(body.taskId ?? '').trim();
+        const store = await readJobs(jobsPath);
+        const job = store.jobs[taskId];
+        if (job === undefined) throw new ConsoleError('这个任务还没有云端作业。', { code: 'NOT_FOUND', status: 404 });
+        const result = await pollTask({ ...options, interactionId: job.interactionId });
+        const updated = applyPoll(store, taskId, result);
+        await writeJobs(store, jobsPath);
+        const fresh = await readBoard();
+        return { ok: true, job: updated, overview: buildOverview(fresh.hosts, fresh.tasks, { offlineAfter: fresh.offlineAfter, jobs: store }) };
+      }
+
+      if (action === 'artifacts') {
+        const taskId = String(body.taskId ?? '').trim();
+        const store = await readJobs(jobsPath);
+        const job = store.jobs[taskId];
+        if (job === undefined || job.environmentId === '') throw new ConsoleError('这个作业没有沙箱。', { code: 'NOT_FOUND', status: 404 });
+        const entries = await listArtifacts({ ...options, environmentId: job.environmentId, path: String(body.path ?? 'workspace') });
+        return { ok: true, entries, job };
+      }
+
+      if (action === 'download') {
+        const taskId = String(body.taskId ?? '').trim();
+        const store = await readJobs(jobsPath);
+        const job = store.jobs[taskId];
+        if (job === undefined || job.environmentId === '') throw new ConsoleError('这个作业没有沙箱。', { code: 'NOT_FOUND', status: 404 });
+        const path = String(body.path ?? '').trim();
+        const file = await fetchArtifact({ ...options, environmentId: job.environmentId, path });
+        const target = join(agentConfig.downloadDir ?? join(homedir(), '.dsh', 'host-console', 'artifacts'), taskId, file.path.replace(/[^A-Za-z0-9._-]/gu, '_'));
+        await mkdir(dirname(target), { recursive: true });
+        await writeFile(target, file.bytes);
+        job.artifacts = [...(job.artifacts ?? []).filter((entry) => entry.path !== file.path), { path: file.path, bytes: file.bytes.length, localPath: target, at: new Date().toISOString() }];
+        job.updatedAt = new Date().toISOString();
+        await writeJobs(store, jobsPath);
+        note(`[host-console] download ${taskId}:${file.path} → ${target}`);
+        return { ok: true, job, file: { path: file.path, bytes: file.bytes.length, localPath: target } };
+      }
+
+      if (action === 'drop') {
+        const taskId = String(body.taskId ?? '').trim();
+        const store = await readJobs(jobsPath);
+        const job = store.jobs[taskId];
+        if (job === undefined || job.environmentId === '') throw new ConsoleError('这个作业没有沙箱。', { code: 'NOT_FOUND', status: 404 });
+        await dropSandbox({ ...options, environmentId: job.environmentId });
+        job.status = 'cancelled';
+        job.updatedAt = new Date().toISOString();
+        await writeJobs(store, jobsPath);
+        return { ok: true, job };
+      }
+
+      throw new ConsoleError(`不支持的 agent 操作：${action}`, { code: 'BAD_REQUEST', status: 400 });
     },
 
     async [ASSIGN_PATH](body) {
@@ -327,7 +465,7 @@ export function createHandler({ api, config, log, probe = probeHost }) {
       const { hosts, tasks, offlineAfter } = await readBoard();
       const host = hosts.find((item) => item.id === hostId);
       note(`[host-console] assign ${taskId} → ${host?.name ?? '（取消）'}`);
-      return { ok: true, assignment: outcome.value, overview: buildOverview(hosts, tasks, { offlineAfter }) };
+      return { ok: true, assignment: outcome.value, overview: buildOverview(hosts, tasks, { offlineAfter, jobs: await readJobs(jobsPath) }) };
     },
   };
 
@@ -367,8 +505,9 @@ export function createHandler({ api, config, log, probe = probeHost }) {
       const answer = await route(payload);
       sendJson(res, 200, answer, head);
     } catch (error) {
-      const code = error instanceof ConsoleError ? error.code : 'INTERNAL';
-      const status = error instanceof ConsoleError && error.status > 0
+      const known = error instanceof ConsoleError || error instanceof AgentError;
+      const code = known ? error.code : 'INTERNAL';
+      const status = known && Number.isInteger(error.status) && error.status > 0
         ? error.status
         : code === 'CONFIG' || code === 'AUTH_FAILED' ? 503 : 502;
       note(`[host-console] ${String(req.url ?? '')} 失败：${code} ${error?.message ?? error}`);
@@ -407,7 +546,27 @@ export function apply(ctx, config = {}) {
     }
   };
 
-  const handler = createHandler({ api, config, log });
+  /**
+   * Resolve the Gemini key for the relay call.
+   *
+   * It is read per call from the Harness credential store (or the `key` config
+   * escape hatch for tests) so rotating it needs no restart.
+   * @returns {Promise<string>} the key, or an empty string.
+   */
+  const agentKey = async () => {
+    if (typeof config.agent?.key === 'string' && config.agent.key !== '') return config.agent.key;
+    const ref = String(config.agent?.keyRef ?? '').trim() || DEFAULT_AGENT_KEY_REF;
+    const credentials = resolveService(ctx, 'credentials');
+    if (credentials === undefined) return '';
+    try {
+      const hit = await credentials.resolve(ref);
+      return typeof hit?.value === 'string' ? hit.value : '';
+    } catch {
+      return '';
+    }
+  };
+
+  const handler = createHandler({ api, config, log, agentKey });
 
   ctx.inject(['webServer'], (inner) => {
     mark('webServer injected');

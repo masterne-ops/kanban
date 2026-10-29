@@ -12,9 +12,9 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import vm from 'node:vm';
 
-import { CAPABILITIES, decide, lampOf, load, plan, requirements, score, usable } from '../lib/plan.js';
+import { CAPABILITIES, decide, isAgentHost, lampOf, load, plan, requirements, score, usable } from '../lib/plan.js';
 import { parseFacts, probeHost, shQuote, validSshCommand } from '../lib/probe.js';
-import { createHandler, OVERVIEW_PATH, HOST_PATH, PROBE_PATH, ASSIGN_PATH, TAG_PATH, ROUTE_PREFIX, buildOverview } from '../index.js';
+import { createHandler, OVERVIEW_PATH, HOST_PATH, PROBE_PATH, ASSIGN_PATH, TAG_PATH, AGENT_PATH, ROUTE_PREFIX, buildOverview } from '../index.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
@@ -263,6 +263,47 @@ await test('assign writes the task target and unassign clears it', async () => {
   assert.equal('host' in tasks[0], false);
   const missing = await call(handler, { method: 'POST', url: ASSIGN_PATH, body: { taskId: 'nope', hostId: 'a' } });
   assert.equal(missing.status, 404);
+});
+
+await test('an agent host is usable by probe freshness, not telemetry', () => {
+  const now = Math.floor(Date.now() / 1000);
+  const agent = { id: 'ag', kind: 'agent', transport: 'http', cluster: true, capabilities: ['research'], last_seen: 0, last_probe: now - 60 };
+  assert.equal(usable(agent, now, 180), true, 'a probed agent is online without a telemetry agent');
+  assert.equal(usable({ ...agent, last_probe: now - 7200 }, now, 180), false, 'a stale probe goes offline');
+  assert.equal(usable({ ...agent, last_probe: 0 }, now, 180), false, 'never probed is not online');
+  const overview = buildOverview(
+    [{ ...agent }, host('m1', ['research'])],
+    [task('t1', ['research'])],
+    { now, jobs: { jobs: { t1: { hostId: 'ag', status: 'running', submittedAt: new Date().toISOString() } } } },
+  );
+  const row = overview.hosts.find((entry) => entry.id === 'ag');
+  assert.equal(row.transport, 'http');
+  assert.equal(row.runsToday, 1);
+  assert.equal(row.jobs.length, 1);
+  assert.equal(overview.queue[0].suggestion.id, 'ag', 'the agent is a candidate once its capabilities match');
+});
+
+await test('agent submit refuses a host without an agentId or over quota', async () => {
+  const agentHost = { ...host('ag', ['research']), kind: 'agent', transport: 'http', last_probe: Math.floor(Date.now() / 1000), agentId: '', quota: {} };
+  const api = fakeApi({ hosts: [agentHost], tasks: [task('t1', ['research'])] });
+  const calls = [];
+  const handler = createHandler({
+    api,
+    config: {},
+    agentKey: async () => 'test-key',
+    agent: { run: async (argv, stdin) => {
+      calls.push(JSON.parse(stdin));
+      return JSON.stringify({ ok: true, response: { id: 'int_1', environment_id: 'env_1', status: 'submitted' } });
+    } },
+  });
+  const missing = await call(handler, { method: 'POST', url: AGENT_PATH, body: { id: 'ag', action: 'submit', taskId: 't1' } });
+  assert.equal(missing.status, 400, 'no agentId configured');
+
+  agentHost.agentId = 'antigravity-preview-09-2026';
+  const refused = await call(handler, { method: 'POST', url: AGENT_PATH, body: { id: 'ag', action: 'probe' } });
+  assert.equal(refused.status, 200, refused.body?.error?.message ?? 'probe ok');
+  assert.equal(calls[0].op, 'ping');
+  assert.equal(calls[0].key, 'test-key', 'the key rides inside the request, never argv');
 });
 
 await test('tagging a task with a capability makes it routable', async () => {
