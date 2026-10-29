@@ -1,0 +1,30 @@
+# Bundle patch for the host console.
+#
+# The row is inserted once; the profile's cordis.patch.yml can override its
+# config by id (`host-console`) without importing this file.
+- insert:
+    - id: host-console
+      name: '@local/host-console'
+      config:
+        baseUrl: https://47.96.225.65/kanban
+        username: admin
+        passwordRef: KANBAN_PASSWORD
+
+        # Snapshot cache for the console read model.
+        cacheSeconds: 15
+
+        timeoutMs: 20000
+
+        # SSH probe: read-only facts about a machine, never a user command.
+        probe:
+          enabled: true
+          timeoutMs: 25000
+          # Hosts whose sshCommand contains anything but these characters are refused.
+          allowPattern: '^ssh[ ][\w@.:/=~- ]+$'
+
+        # Writing hosts (cluster membership, capabilities) and task assignment.
+        write:
+          enabled: true
+
+        # Append activation facts to $DSH_HOME/host-console-boot.log.
+        debug: true

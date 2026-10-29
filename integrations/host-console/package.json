@@ -1,0 +1,31 @@
+{
+  "name": "@local/host-console",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Host console for DeepSeek Harness: join machines to the cluster, assign capabilities, probe them over SSH, and route tasks to the machine that can do the work.",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "lib/**/*.js",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
+    }
+  },
+  "scripts": {
+    "test": "node test/console.mjs"
+  }
+}
