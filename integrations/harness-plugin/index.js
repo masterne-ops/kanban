@@ -9,6 +9,7 @@
  * prefix, development log entries in project READMEs, and an on-demand briefing.
  */
 
+import { setScope } from './lib/scope.js';
 import { KanbanClient, normalizeBaseUrl } from './lib/http.js';
 import { accountsTool } from './lib/tools/admin.js';
 import { chainsTool, nodesTool, subtasksTool } from './lib/tools/breakdown.js';
@@ -105,6 +106,9 @@ function stamp(date) {
  * @param {object} config - validated plugin configuration.
  */
 export function apply(ctx, config) {
+  // Install the project scope before any tool can run: a machine that only
+  // receives work sees just the projects listed here, and nothing else.
+  setScope(config.projectScope);
   const baseUrl = normalizeBaseUrl(config.baseUrl);
   const username = String(config.username ?? '').trim() || 'admin';
   const timeoutMs = Number.isFinite(config.timeoutMs) && config.timeoutMs > 0 ? config.timeoutMs : 45_000;

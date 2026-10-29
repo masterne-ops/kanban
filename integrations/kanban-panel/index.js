@@ -235,12 +235,25 @@ export function apply(ctx, config = {}) {
     }
   };
 
+  // Project scope: a machine that only receives work shows just its own board.
+  // Same config key as the tool plugin so one patch entry covers both halves.
+  const scopeKeys = Array.isArray(config.projectScope)
+    ? config.projectScope.map((value) => String(value ?? '').trim()).filter((value) => value !== '')
+    : [];
+  const scope = scopeKeys.length === 0 ? null : new Set(scopeKeys);
+  const scopedState = (state) => {
+    if (scope === null || state === null || typeof state !== 'object') return state;
+    const boards = Array.isArray(state.boards) ? state.boards.filter((board) => scope.has(String(board?.key))) : state.boards;
+    const tasks = Array.isArray(state.tasks) ? state.tasks.filter((task) => scope.has(String(task?.board))) : state.tasks;
+    return { ...state, boards, tasks };
+  };
+
   const overview = async () => {
     if (cache !== undefined && Date.now() - cache.at < cacheMs) return { ...cache.data, cached: true };
     if (inflight !== undefined) return inflight;
     inflight = (async () => {
       const payload = await api.state();
-      const data = buildOverview(payload?.state, { generatedAt: new Date().toISOString() });
+      const data = buildOverview(scopedState(payload?.state), { generatedAt: new Date().toISOString() });
       const ids = workspaceIds();
       for (const project of data.projects) {
         project.workspaceId = ids.get(project.path) ?? '';

@@ -4,6 +4,7 @@
  */
 
 import { defineTool } from '../tool-def.js';
+import { assertArgument } from '../scope.js';
 
 const OUTPUT_SCHEMA = {
   type: 'object',
@@ -34,6 +35,12 @@ export function defineKanbanTool({ name, description, parameters, run }) {
       render: (_args, value) => [{ type: 'text', text: value.text }],
     },
     async execute(args, exec) {
+      // Scope guard: a machine that only receives work must not address another
+      // project just because it knows its key. Visibility filtering happens in
+      // the list/status tools; this stops the write path at the door.
+      assertArgument(args?.project);
+      assertArgument(args?.board);
+      assertArgument(args?.boardKey);
       return run(args, exec);
     },
   });

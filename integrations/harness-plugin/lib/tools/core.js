@@ -32,6 +32,7 @@ import {
   renameLabel,
   setTaskLabels,
 } from '../state.js';
+import { filterBoards, filterTasks } from '../scope.js';
 import { countByStatus, defineKanbanTool } from './common.js';
 
 /**
@@ -89,7 +90,10 @@ export function statusTool({ client, config }) {
     async run(args, exec) {
       const me = await client.me({ signal: exec.signal });
       const health = await client.health({ signal: exec.signal });
-      const { state } = await readSnapshot(client, { signal: exec.signal });
+      const snapshot = await readSnapshot(client, { signal: exec.signal });
+      const boardsAll = filterBoards(snapshot.state.boards);
+      const tasksAll = filterTasks(snapshot.state.tasks);
+      const state = { ...snapshot.state, boards: boardsAll, tasks: tasksAll };
       const counts = countByStatus(state.tasks);
 
       const lines = [
@@ -165,7 +169,7 @@ export function projectsTool({ client, config }) {
       const action = String(args.action ?? '');
       if (action === 'list') {
         const { state } = await readSnapshot(client, { signal: exec.signal });
-        const rows = state.boards.map((board) => {
+        const rows = filterBoards(state.boards).map((board) => {
           const tasks = state.tasks.filter((task) => task.board === board.key);
           return {
             key: board.key,
@@ -277,7 +281,8 @@ export function tasksTool({ client, config }) {
       if (action === 'list') {
         const { state } = await readSnapshot(client, { signal: exec.signal });
         const labels = boardLabels(state);
-        let tasks = state.tasks;
+        // Scope first: a receive-only machine must not enumerate other projects.
+        let tasks = filterTasks(state.tasks);
 
         if (args.board !== undefined) {
           const board = String(args.board);
