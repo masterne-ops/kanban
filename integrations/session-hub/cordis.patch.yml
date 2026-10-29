@@ -1,0 +1,7 @@
+# Bundle patch for the session hub.
+#
+# Pure client plugin: the page reads the client Workspace/Session controllers, so
+# the host row only exists to give the bundle a Loader entry and a client graph row.
+- insert:
+    - id: session-hub
+      name: '@local/session-hub'

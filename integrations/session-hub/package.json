@@ -1,0 +1,20 @@
+{
+  "name": "@local/session-hub",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Recent and pinned sessions across every workspace: one list, newest first, with pin/unpin in place.",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": ["index.js", "lib/**/*.js", "cordis.patch.yml", "README.md"],
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": { "platform": "web" }
+  },
+  "scripts": { "test": "node test/hub.mjs" }
+}
